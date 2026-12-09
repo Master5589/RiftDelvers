@@ -299,6 +299,9 @@ final class HUD: SKNode {
     private var bannerNode: SKNode?
     private var lastGold = -1
     private var lastTrial = ""
+    enum CoachTarget { case joystick, attack, skill }
+    private var coachNode: SKNode?
+    private var coachArgs: (String, CoachTarget?)?
 
     init(size: CGSize, state: RunState, level: Level) {
         self.size = size
@@ -395,6 +398,39 @@ final class HUD: SKNode {
         vignette.size = CGSize(width: s.width + 40, height: s.height + 40)
         vignetteShade.size = CGSize(width: s.width * 1.1, height: s.height * 1.25)
         updateTrialBack()
+        if let (text, target) = coachArgs { coachArgs = nil; coach(text, target: target) }
+    }
+
+    /// Tutorial hint above the hero, with a pulsing ring on the control it is about. nil hides it.
+    func coach(_ text: String?, target: CoachTarget? = nil) {
+        guard text != coachArgs?.0 || target != coachArgs?.1 else { return }
+        coachNode?.removeFromParent()
+        coachNode = nil
+        coachArgs = text.map { ($0, target) }
+        guard let text else { return }
+        let n = SKNode()
+        n.zPosition = 45   // under toasts, which are brief
+        let pill = PillLabel(text, size: 13, color: UIStyle.textHi, border: 0xf2c94c, alpha: 0.9)
+        pill.position = CGPoint(x: 0, y: Layout.snap(size.height * 0.2))
+        n.addChild(pill)
+        if let target {
+            let (p, r): (CGPoint, CGFloat)
+            switch target {
+            case .joystick: (p, r) = (joystick.home, 54)
+            case .attack: (p, r) = (attackButton.position, attackButton.radius)
+            case .skill: (p, r) = (skillButton.position, skillButton.radius)
+            }
+            let ring = pixelSprite(PixelArt.ring(radius: Int(r / K.px) + 4, thickness: 2, color: 0xf2c94c))
+            ring.position = p
+            ring.run(.repeatForever(.sequence([.group([.scale(to: 1.12, duration: 0.5), .fadeAlpha(to: 0.35, duration: 0.5)]),
+                                               .group([.scale(to: 1, duration: 0.5), .fadeAlpha(to: 1, duration: 0.5)])])))
+            n.addChild(ring)
+        }
+        n.alpha = 0
+        n.run(.fadeIn(withDuration: 0.2))
+        n.isHidden = toastNode?.parent != nil
+        addChild(n)
+        coachNode = n
     }
 
     func pauseHit(_ p: CGPoint) -> Bool { pauseButton.hit(p) }
@@ -482,7 +518,10 @@ final class HUD: SKNode {
         n.position = CGPoint(x: 0, y: Layout.snap(size.height * 0.2))
         n.zPosition = 50
         n.setScale(0.7)
-        n.run(.sequence([.scale(to: 1, duration: 0.1), .wait(forDuration: small ? 0.9 : 1.8), .fadeOut(withDuration: 0.3), .removeFromParent()]))
+        // the tutorial hint sits in the same spot: step aside while the toast shows
+        coachNode?.isHidden = true
+        n.run(.sequence([.scale(to: 1, duration: 0.1), .wait(forDuration: small ? 0.9 : 1.8), .fadeOut(withDuration: 0.3),
+                         .run { [weak self] in self?.coachNode?.isHidden = false }, .removeFromParent()]))
         addChild(n)
         toastNode = n
     }

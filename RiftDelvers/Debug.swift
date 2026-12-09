@@ -26,7 +26,7 @@ enum Debug {
         case "weapons", "enemies", "bosses", "heroes":
             return ShowcaseScene(size: size, kind: env["RD_SCREEN"]!, page: env["RD_PAGE"].flatMap(Int.init) ?? 0)
         default:
-            return MenuScene(size: size)
+            return GameScene.launchScene(size: size)
         }
     }
 }

@@ -47,7 +47,7 @@ final class RunState {
     var stage = 0
     var floor = 1
     /// One biome per realm tier for this run (see Biome.tiers).
-    let biomePlan = Biome.plan()
+    var biomePlan = Biome.plan()
 
     var maxHP: Int
     var hp: Int

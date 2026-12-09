@@ -669,6 +669,7 @@ extension GameScene {
 
     func finishRun(victory: Bool) {
         let gems = state.gems(victory: victory)
+        RunSave.clear()
         Save.gems += gems
         Save.runs += 1
         Save.totalKills += state.kills
@@ -686,7 +687,8 @@ extension GameScene {
         if state.mode == .genesis { state.trial = Trial.random(depth: state.depth) }
         hud.banner(state.floorName, sub: state.biomeName)
         Audio.shared.play(.portal)
-        if state.mode == .adventure {
+        // the tutorial offers the first blessing itself, once the controls are learned
+        if state.mode == .adventure && tutorialStep == nil {
             run(.wait(forDuration: 0.6)) { [weak self] in self?.presentBuffChoice() }
         }
     }
@@ -720,12 +722,25 @@ extension GameScene {
         })
     }
 
-    func presentPause() {
+    func presentPause(sound: Bool = true) {
         guard modal == nil else { return }
-        Audio.shared.play(.select)
+        if sound { Audio.shared.play(.select) }
         showModal(PauseOverlay(size: size, state: state, onResume: { [weak self] in
             self?.dismissModal()
         }, onQuit: { [weak self] in
+            self?.dismissModal()
+            self?.presentQuitConfirm()
+        }))
+    }
+
+    private func presentQuitConfirm() {
+        let gems = state.gems(victory: false)
+        showModal(ConfirmOverlay(size: size, title: "QUIT THIS RUN?",
+                                 message: "Your run ends here. You keep the \(gems) gems earned so far.",
+                                 cancel: "KEEP PLAYING", confirm: "QUIT RUN", onCancel: { [weak self] in
+            self?.dismissModal()
+            self?.presentPause(sound: false)
+        }, onConfirm: { [weak self] in
             guard let self else { return }
             self.dismissModal()
             self.gameOver = true

@@ -97,11 +97,12 @@ final class MenuScene: MenuBase {
         genSub.position = CGPoint(x: 0, y: Layout.snap(-bh / 2 - 12))
         gen.addChild(genSub)
 
-        // Hero (left) and the rift's master (right), centred in the space beside the buttons
-        let sideX = Layout.snap((bw / 2 + half) / 2 + 6)
+        // Hero (left) and the rift's master (right), centred in the space beside the buttons and their captions
+        let inner = max(bw, advSub.width, genSub.width) / 2
+        let sideX = Layout.snap((inner + half) / 2 + 6)
         let midY = Layout.snap((advY + gen.position.y) / 2)
         let hero = HeroDef.get(Save.selectedHero)
-        let hs = heroSprite(hero, scale: 3.5)
+        let hs = heroSprite(hero, scale: min(3.5, max(1, (half - inner - 16) / (hero.texture.size().width * K.px))))
         let feetY = Layout.snap(midY - hs.size.height / 2)
         hs.position = CGPoint(x: -sideX, y: feetY)
         addChild(hs)
@@ -114,7 +115,7 @@ final class MenuScene: MenuBase {
         addChild(heroName)
 
         let bossTex = Enemies.bosses[min(3, Enemies.bosses.count - 1)].texture
-        let bossScale = min(3.2, 120 / max(1, bossTex.size().height * K.px), (half - bw / 2 - 16) / max(1, bossTex.size().width * K.px))
+        let bossScale = min(3.2, 120 / max(1, bossTex.size().height * K.px), (half - inner - 16) / max(1, bossTex.size().width * K.px))
         let boss = pixelSprite(bossTex, scale: max(1, bossScale))
         boss.position = CGPoint(x: sideX, y: Layout.snap(midY + 6))
         boss.alpha = 0.92
@@ -308,7 +309,7 @@ final class HeroSelectScene: MenuBase {
         let box = PixelPanel(size: CGSize(width: weaponBoxW, height: boxH), fill: 0x15111f, border: 0x2e2744, style: .inset)
         box.position = CGPoint(x: Layout.snap(pw / 2 - 12 - weaponBoxW / 2), y: Layout.snap(-12 - boxH / 2))
         detail.addChild(box)
-        let cap = TextNode("STARTING WEAPON", size: 8, color: UIStyle.textDim)
+        let cap = fittedText("STARTING WEAPON", size: 8, maxWidth: weaponBoxW - 8, color: UIStyle.textDim, minSize: 6)
         cap.position = CGPoint(x: 0, y: Layout.snap(boxH / 2 - 12))
         box.addChild(cap)
         let tw = w.texture.size()
@@ -413,7 +414,8 @@ final class ResultScene: MenuBase {
         addChild(hs)
 
         let colL = Layout.snap(px + portraitW / 2 + 18)
-        let colV = Layout.snap(colL + 92)
+        let keyW = rows.map { TextNode($0.0.uppercased(), size: 9).width }.max() ?? 80
+        let colV = Layout.snap(colL + max(92, keyW + 14))
         let valueW = pw / 2 - (colV - 0) - 14
         var y = Layout.snap(pc + ph / 2 - 22)
         for (k, v) in rows {

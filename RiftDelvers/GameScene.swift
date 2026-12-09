@@ -30,6 +30,9 @@ final class GameScene: SKScene {
     var camFocus: CGPoint = .zero
     var floorTime: TimeInterval = 0
     var noEnergyCooldown: TimeInterval = 0
+    /// First-launch coaching (see Tutorial.swift); nil when not teaching.
+    var tutorialStep: Int?
+    var tutorialClock: TimeInterval = 0
     private var lastTime: TimeInterval = 0
     private var built = false
 
@@ -56,6 +59,10 @@ final class GameScene: SKScene {
         built = true
         Layout.adopt(view)
         backgroundColor = UIColor(hex: 0x0b0a10)
+        // checkpoint the run as it enters this floor, so it survives iOS closing the app
+        RunSave.store(state)
+        NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
+                                               name: UIApplication.willResignActiveNotification, object: nil)
 
         level = DungeonGenerator.generate(stage: state.stage, floor: state.floor, biome: state.biome, seed: UInt64.random(in: 0...UInt64.max))
         addChild(world)
@@ -90,6 +97,16 @@ final class GameScene: SKScene {
         modal?.layout(size)
     }
 
+    override func willMove(from view: SKView) {
+        NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
+    }
+
+    /// Notification shade, incoming call, app switcher...: freeze the fight behind the pause menu.
+    @objc private func appWillResignActive() {
+        guard built, !gameOver else { return }
+        presentPause(sound: false)
+    }
+
     // MARK: - Loop
 
     override func update(_ currentTime: TimeInterval) {
@@ -101,6 +118,7 @@ final class GameScene: SKScene {
             hud.refresh(self)
             return
         }
+        if tutorialStep != nil { updateTutorial(dt) }
 
         if !gameOver {
             state.playTime += dt

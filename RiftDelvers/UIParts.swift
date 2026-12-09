@@ -25,6 +25,12 @@ func fittedText(_ text: String, size: CGFloat, maxWidth: CGFloat, color: UIColor
         s -= 1
         t = TextNode(text, size: s, color: color, align: align)
     }
+    // too wide even at the readable minimum (e.g. a long name on a narrow card): only then go smaller
+    s = size
+    while t.width > maxWidth && s > minSize {
+        s -= 1
+        t = TextNode(text, size: s, color: color, align: align, readableMin: false)
+    }
     return t
 }
 

@@ -29,6 +29,8 @@ enum Layout {
     static func snap(_ p: CGPoint) -> CGPoint { CGPoint(x: snap(p.x), y: snap(p.y)) }
     /// Points per art pixel for a desired size, rounded to a whole number (>= 1) of device pixels.
     static func pixel(_ v: CGFloat) -> CGFloat { max(1, (v * scale).rounded()) / scale }
+    /// Smallest text pixel: at least 1.6pt, rounded up to whole device pixels, so no label is too small to read.
+    static var minTextPixel: CGFloat { (1.6 * scale).rounded(.up) / scale }
 }
 
 // MARK: - Math
@@ -100,6 +102,7 @@ enum Save {
     static var genesisVictories: Int { get { d.integer(forKey: "gwins") } set { d.set(newValue, forKey: "gwins") } }
     static var totalKills: Int { get { d.integer(forKey: "kills") } set { d.set(newValue, forKey: "kills") } }
     static var bestDepth: Int { get { d.integer(forKey: "best") } set { d.set(newValue, forKey: "best") } }
+    static var tutorialDone: Bool { get { d.bool(forKey: "tutorial") } set { d.set(newValue, forKey: "tutorial") } }
 }
 
 enum Haptics {
@@ -131,11 +134,12 @@ final class TextNode: SKNode {
     var width: CGFloat { sprite.size.width }
     var height: CGFloat { sprite.size.height }
 
+    /// `readableMin: false` lets the text go below Layout.minTextPixel (only for text that cannot fit otherwise).
     init(_ string: String, size: CGFloat, color: UIColor = .white, font: String = K.font,
-         align: SKLabelHorizontalAlignmentMode = .center, wrap: CGFloat? = nil, top: Bool = false) {
+         align: SKLabelHorizontalAlignmentMode = .center, wrap: CGFloat? = nil, top: Bool = false, readableMin: Bool = true) {
         self.string = string
         col = color
-        let ps = Layout.pixel(max(1, size / 7))
+        let ps = max(Layout.pixel(max(1, size / 7)), readableMin ? Layout.minTextPixel : 0)
         pxScale = ps
         self.align = align
         wrapPx = wrap.map { Int($0 / ps) }
@@ -217,13 +221,7 @@ final class ButtonNode: SKNode {
         self.onTap = onTap
         bg = PixelPanel(size: size, fill: color, border: ButtonNode.border(color, style), style: style)
         // the label never outgrows the button: step the pixel size down until it fits
-        var fs = fontSize
-        var l = TextNode(title, size: fs)
-        while fs > 8 && l.width > size.width - 14 {
-            fs -= 1
-            l = TextNode(title, size: fs)
-        }
-        label = l
+        label = fittedText(title, size: fontSize, maxWidth: size.width - 14)
         super.init()
         label.position = CGPoint(x: 0, y: style == .button ? 2 : 0)
         addChild(bg)

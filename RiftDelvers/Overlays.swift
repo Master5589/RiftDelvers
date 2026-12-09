@@ -57,7 +57,9 @@ final class BuffChoiceOverlay: Overlay {
         let n = CGFloat(max(1, choices.count))
         let gapX: CGFloat = 16
         let cardW = Layout.snap(min(196, (safeWidth - gapX * (n - 1)) / n))
-        let cardH: CGFloat = min(164, Layout.snap(size.height - 150))
+        // tall enough that the longest description clears the "Tap to choose" line
+        let descH = choices.map { wrappedLabel($0.desc, size: 10, width: cardW - 24).height }.max() ?? 0
+        let cardH: CGFloat = min(max(164, Layout.snap(112 + descH)), Layout.snap(size.height - 150))
 
         let title = TextNode("Choose a Blessing", size: 22, color: UIColor(hex: 0xf2c94c))
         let sub = TextNode("It lasts for the rest of this run", size: 10, color: UIStyle.textMid)
@@ -164,6 +166,34 @@ final class PauseOverlay: Overlay {
             self?.soundButton.label.text = Save.soundOn ? "SOUND ON" : "SOUND OFF"
         }
         addButton("QUIT RUN", at: CGPoint(x: bw + 12, y: by), size: CGSize(width: bw, height: btnH), color: 0xa83a3a, onTap: onQuit)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Yes / no question for actions that cannot be undone (e.g. quitting a run).
+final class ConfirmOverlay: Overlay {
+    init(size: CGSize, title: String, message: String, cancel: String, confirm: String,
+         onCancel: @escaping () -> Void, onConfirm: @escaping () -> Void) {
+        super.init(size: size)
+        let pw = Layout.snap(min(460, safeWidth))
+        let inner = pw - 40
+        let head = TextNode(title, size: 22, color: UIStyle.textHi)
+        let body = wrappedLabel(message, size: 12, width: inner, color: UIStyle.textMid)
+        let btnH: CGFloat = 44
+        let ph = Layout.snap(min(size.height - 24, 22 + head.height + 14 + body.height + 22 + btnH + 18))
+        addChild(panel(CGSize(width: pw, height: ph), fill: UIStyle.panelFill, border: UIStyle.panelBorder, alpha: 0.97))
+
+        head.position = CGPoint(x: 0, y: Layout.snap(ph / 2 - 22 - head.height / 2))
+        addChild(head)
+        body.position = CGPoint(x: 0, y: Layout.snap(head.position.y - head.height / 2 - 14))
+        addChild(body)
+
+        // the safe choice on the left, the destructive one well apart on the right
+        let bw = Layout.snap(min(170, (inner - 40) / 2))
+        let by = Layout.snap(-ph / 2 + 18 + btnH / 2)
+        addButton(cancel, at: CGPoint(x: -(bw / 2 + 20), y: by), size: CGSize(width: bw, height: btnH), color: 0x3d8a4a, onTap: onCancel)
+        addButton(confirm, at: CGPoint(x: bw / 2 + 20, y: by), size: CGSize(width: bw, height: btnH), color: 0xa83a3a, onTap: onConfirm)
     }
 
     required init?(coder: NSCoder) { fatalError() }
