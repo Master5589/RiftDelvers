@@ -37,6 +37,8 @@ final class GameViewController: UIViewController {
         guard !presented, view.bounds.width > 0, let sk = view as? SKView else { return }
         presented = true
         Audio.shared.start()
+        GameCenter.authenticate()
+        if Debug.virtualPad { Gamepad.shared.connectVirtualPad() }
         let scene = Debug.initialScene(size: view.bounds.size)
         scene.scaleMode = .resizeFill
         sk.presentScene(scene)

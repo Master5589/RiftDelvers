@@ -44,6 +44,8 @@ struct Trial {
 final class RunState {
     let mode: GameMode
     let hero: HeroDef
+    /// Set for the daily run: the UTC date (yyyymmdd) that seeds its dungeon (see Daily.swift).
+    var daily: Int?
     var stage = 0
     var floor = 1
     /// One biome per realm tier for this run (see Biome.tiers).
@@ -88,6 +90,7 @@ final class RunState {
     /// Where the current stage takes place (theme, tiles, monsters, boss).
     var biome: Int { biomePlan[min(max(stage, 0), biomePlan.count - 1)] }
     var biomeName: String { Biome.name(biome) }
+    var modeName: String { daily != nil ? "Daily" : (mode == .genesis ? "Genesis" : "Adventure") }
     var isFinalFloor: Bool { mode == .genesis ? stage == 3 : (stage == 2 && floor == 5) }
     var crit: Int { hero.crit + (has(.sharpshooter) ? 15 : 0) }
     var mentorUpgrades: Int { mentorBuys[0] + mentorBuys[1] + mentorBuys[2] }
@@ -112,6 +115,12 @@ final class RunState {
         floorsCleared += 1
         floor += 1
         if floor > 5 { stage += 1; floor = 1 }
+    }
+
+    /// Leaderboard score: how deep, how many foes, and (for a win) how fast.
+    func score(victory: Bool) -> Int {
+        floorsCleared * 100 + kills * 10 + elites * 25 + bossesKilled * 300 + trialsDone * 50
+            + (victory ? 2000 + max(0, 3600 - Int(playTime)) : 0)
     }
 
     func gems(victory: Bool) -> Int {

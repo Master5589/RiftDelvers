@@ -54,9 +54,10 @@ extension GameScene {
     private func placeShop(_ r: Room) {
         npc("merchant", palette: ["k": 0x1a1420, "B": 0x8a5a2a, "b": 0x5a3a1a, "a": 0xf5c542, "e": 0xffe066],
             line: "Merchant: \"Fine wares, fair prices!\"", at: r.worldPoint(0.5, 0.84))
-        let w1 = Weapons.random(depth: state.depth + 3, minRarity: 1)
-        var w2 = Weapons.random(depth: state.depth)
-        if w2.id == w1.id { w2 = Weapons.random(depth: state.depth + 2) }
+        var g = state.rng(2, r.id)
+        let w1 = Weapons.random(depth: state.depth + 3, minRarity: 1, using: &g)
+        var w2 = Weapons.random(depth: state.depth, using: &g)
+        if w2.id == w1.id { w2 = Weapons.random(depth: state.depth + 2, using: &g) }
         let goods: [ShopGood] = [.weapon(w1), .weapon(w2), .potion, .energyPotion]
         for (i, g) in goods.enumerated() {
             let price: Int
@@ -123,7 +124,8 @@ extension GameScene {
         if r.type == .boss {
             spawnBoss(r)
         } else {
-            r.wavesLeft = 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1)
+            var g = state.rng(4, r.id)
+            r.wavesLeft = 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1, using: &g)
             spawnWave(r)
         }
     }
@@ -138,12 +140,14 @@ extension GameScene {
     private func spawnWave(_ r: Room) {
         r.wavesLeft -= 1
         let d = state.depth
-        let count = min(10, 3 + d / 3 + Int.random(in: 0...2))
+        // on the daily run every player meets the same foes in each wave (where they appear still varies)
+        var g = state.rng(5, r.id, r.wavesLeft)
+        let count = min(10, 3 + d / 3 + Int.random(in: 0...2, using: &g))
         let pool = Enemies.pool(biome: state.biome)
         let eliteChance = 0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)
         for _ in 0..<count {
             let pos = level.randomFloor(in: r, awayFrom: player.pos, minDist: 130)
-            spawnEnemy(pool.randomElement()!, at: pos, room: r, elite: chance(eliteChance))
+            spawnEnemy(pool.randomElement(using: &g)!, at: pos, room: r, elite: Double.random(in: 0..<1, using: &g) < eliteChance)
         }
     }
 
@@ -501,7 +505,8 @@ extension GameScene {
             it.used = true
             it.sprite?.texture = Tex.chest(boss ? 2 : 0, open: true)
             Audio.shared.play(.chest)
-            let w = Weapons.random(depth: state.depth + (boss ? 5 : 1), minRarity: boss ? 2 : 0)
+            var g = state.rng(3, level.room(at: it.pos)?.id ?? 0)
+            let w = Weapons.random(depth: state.depth + (boss ? 5 : 1), minRarity: boss ? 2 : 0, using: &g)
             addInteractable(.weapon(w), at: it.pos + CGPoint(x: 0, y: -38))
             burst(at: it.pos, color: UIColor(hex: 0xf2c94c), count: 12, speed: 120)
         case .rewardChest:
@@ -595,7 +600,8 @@ extension GameScene {
                 hud.toast("You are too weak to offer blood", color: UIColor(hex: 0xff6a6a), small: true)
                 return
             }
-            guard let b = Buffs.choices(1, excluding: state.buffs).first else {
+            var g = state.rng(6, state.buffs.count)
+            guard let b = Buffs.choices(1, excluding: state.buffs, using: &g).first else {
                 hud.toast("The altar is silent", small: true)
                 return
             }
@@ -677,6 +683,15 @@ extension GameScene {
             if state.mode == .genesis { Save.genesisVictories += 1 } else { Save.victories += 1 }
         }
         Save.bestDepth = max(Save.bestDepth, state.depth + (victory ? 1 : 0))
+        let score = state.score(victory: victory)
+        if let day = state.daily {
+            // a daily run finished after midnight UTC was a different dungeon from today's board
+            if day == Daily.today { GameCenter.submit(score, to: [GameCenter.daily]) }
+            if Save.dailyDay != day { Save.dailyDay = day; Save.dailyBest = 0 }
+            Save.dailyBest = max(Save.dailyBest, score)
+        } else {
+            GameCenter.submit(score, to: [state.mode == .genesis ? GameCenter.genesis : GameCenter.adventure])
+        }
         goTo(ResultScene(size: size, state: state, victory: victory, gems: gems))
     }
 
@@ -701,17 +716,20 @@ extension GameScene {
         o.zPosition = 1000
         hud.addChild(o)
         world.isPaused = true
+        Audio.shared.duckMusic(true)
     }
 
     func dismissModal() {
         modal?.removeFromParent()
         modal = nil
         world.isPaused = false
+        Audio.shared.duckMusic(false)
     }
 
     func presentBuffChoice() {
         guard modal == nil, !gameOver else { return }
-        let choices = Buffs.choices(3, excluding: state.buffs)
+        var g = state.rng(1, state.buffs.count)
+        let choices = Buffs.choices(3, excluding: state.buffs, using: &g)
         guard !choices.isEmpty else { return }
         showModal(BuffChoiceOverlay(size: size, choices: choices) { [weak self] b in
             guard let self else { return }

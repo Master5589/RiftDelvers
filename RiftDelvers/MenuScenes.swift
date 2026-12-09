@@ -56,6 +56,23 @@ private func safeHalfWidth(_ size: CGSize) -> CGFloat {
 // MARK: - Main menu
 
 final class MenuScene: MenuBase {
+    private var ranksButton: ButtonNode?
+
+    override func didMove(to view: SKView) {
+        super.didMove(to: view)
+        NotificationCenter.default.addObserver(self, selector: #selector(gameCenterChanged), name: GameCenter.changed, object: nil)
+        gameCenterChanged()
+    }
+
+    override func willMove(from view: SKView) {
+        NotificationCenter.default.removeObserver(self, name: GameCenter.changed, object: nil)
+    }
+
+    @objc private func gameCenterChanged() {
+        ranksButton?.isHidden = !GameCenter.isSignedIn
+        GameCenter.presentPendingSignIn()
+    }
+
     override func build() {
         backdrop(self, biome: 3)
         let w = size.width, h = size.height
@@ -78,9 +95,16 @@ final class MenuScene: MenuBase {
         sub.position = CGPoint(x: 0, y: Layout.snap(titleNode.position.y - title.height / 2 - 16))
         addChild(sub)
 
-        // Mode buttons with captions
-        let bw: CGFloat = 256, bh: CGFloat = 50
-        let advY = Layout.snap(sub.position.y - 62)
+        // Mode buttons with captions, spread over the space between the subtitle and the stats line
+        let stats = fittedText("Runs \(Save.runs)  ·  Victories \(Save.victories)  ·  Genesis clears \(Save.genesisVictories)  ·  Foes slain \(Save.totalKills)",
+                               size: 9, maxWidth: half * 2, color: UIStyle.textDim)
+        stats.position = CGPoint(x: 0, y: Layout.snap(-h / 2 + max(14, Layout.safe.bottom + 6)))
+        addChild(stats)
+        let bw: CGFloat = 256, bh: CGFloat = 44
+        let spanTop = sub.position.y - sub.height / 2 - 8, spanBottom = stats.position.y + stats.height / 2 + 4
+        let stepY = min(bh + 44, (spanTop - spanBottom) / 3)
+        // each slot holds a button with its caption underneath, so the button sits a little above the slot's middle
+        let advY = Layout.snap(spanTop - (spanTop - spanBottom - 3 * stepY) / 2 - stepY / 2 + 9)
         let adv = button("ADVENTURE", at: CGPoint(x: 0, y: advY), size: CGSize(width: bw, height: bh), color: 0x3d6bd6, fontSize: 20) { [weak self] in
             guard let self else { return }
             self.goTo(HeroSelectScene(size: self.size, mode: .adventure))
@@ -89,7 +113,7 @@ final class MenuScene: MenuBase {
         advSub.position = CGPoint(x: 0, y: Layout.snap(-bh / 2 - 12))
         adv.addChild(advSub)
 
-        let gen = button("GENESIS MODE", at: CGPoint(x: 0, y: Layout.snap(advY - bh - 42)), size: CGSize(width: bw, height: bh), color: 0x7a3ab0, fontSize: 20) { [weak self] in
+        let gen = button("GENESIS MODE", at: CGPoint(x: 0, y: Layout.snap(advY - stepY)), size: CGSize(width: bw, height: bh), color: 0x7a3ab0, fontSize: 20) { [weak self] in
             guard let self else { return }
             self.goTo(HeroSelectScene(size: self.size, mode: .genesis))
         }
@@ -97,10 +121,22 @@ final class MenuScene: MenuBase {
         genSub.position = CGPoint(x: 0, y: Layout.snap(-bh / 2 - 12))
         gen.addChild(genSub)
 
+        // Daily run: today's shared dungeon and hero
+        let day = Daily.today
+        let dailyHero = Daily.hero(day)
+        let daily = button("DAILY RUN", at: CGPoint(x: 0, y: Layout.snap(advY - 2 * stepY)), size: CGSize(width: bw, height: bh), color: 0xa8741a, fontSize: 20) { [weak self] in
+            guard let self else { return }
+            self.goTo(GameScene(size: self.size, state: Daily.newRun(day: day)))
+        }
+        let best = Save.dailyDay == day && Save.dailyBest > 0 ? "best \(Save.dailyBest)" : "same dungeon for everyone"
+        let dailySub = TextNode("\(Daily.label(day)) · \(dailyHero.name) · \(best)", size: 9, color: UIStyle.textMid)
+        dailySub.position = CGPoint(x: 0, y: Layout.snap(-bh / 2 - 12))
+        daily.addChild(dailySub)
+
         // Hero (left) and the rift's master (right), centred in the space beside the buttons and their captions
-        let inner = max(bw, advSub.width, genSub.width) / 2
+        let inner = max(bw, advSub.width, genSub.width, dailySub.width) / 2
         let sideX = Layout.snap((inner + half) / 2 + 6)
-        let midY = Layout.snap((advY + gen.position.y) / 2)
+        let midY = gen.position.y
         let hero = HeroDef.get(Save.selectedHero)
         let hs = heroSprite(hero, scale: min(3.5, max(1, (half - inner - 16) / (hero.texture.size().width * K.px))))
         let feetY = Layout.snap(midY - hs.size.height / 2)
@@ -130,19 +166,28 @@ final class MenuScene: MenuBase {
         bglow.zPosition = -2
         addChild(bglow)
 
-        // Corners: sound toggle and gems
+        // Corners: sound and music toggles, Game Center leaderboards and gems
         var soundBtn: ButtonNode!
         soundBtn = button(Save.soundOn ? "SOUND ON" : "SOUND OFF", at: CGPoint(x: Layout.snap(-half + 56), y: Layout.snap(top - 16)),
                           size: CGSize(width: 112, height: 32), color: 0x2e2840, fontSize: 11) {
             Save.soundOn.toggle()
             soundBtn.label.text = Save.soundOn ? "SOUND ON" : "SOUND OFF"
         }
-        _ = gemCounter(self, value: Save.gems, right: half, top: top)
-
-        let stats = fittedText("Runs \(Save.runs)  ·  Victories \(Save.victories)  ·  Genesis clears \(Save.genesisVictories)  ·  Foes slain \(Save.totalKills)",
-                               size: 9, maxWidth: half * 2, color: UIStyle.textDim)
-        stats.position = CGPoint(x: 0, y: Layout.snap(-h / 2 + max(14, Layout.safe.bottom + 6)))
-        addChild(stats)
+        var musicBtn: ButtonNode!
+        musicBtn = button(Save.musicOn ? "MUSIC ON" : "MUSIC OFF", at: CGPoint(x: Layout.snap(-half + 56 + 120), y: Layout.snap(top - 16)),
+                          size: CGSize(width: 112, height: 32), color: 0x2e2840, fontSize: 11) {
+            Save.musicOn.toggle()
+            Audio.shared.refreshMusic()
+            musicBtn.label.text = Save.musicOn ? "MUSIC ON" : "MUSIC OFF"
+        }
+        let gems = gemCounter(self, value: Save.gems, right: half, top: top)
+        let gemsLeft = (gems.parent as? PixelPanel).map { $0.position.x - $0.size.width / 2 } ?? half - 80
+        let ranks = button("LEADERBOARDS", at: CGPoint(x: Layout.snap(gemsLeft - 8 - 70), y: Layout.snap(top - 16)),
+                           size: CGSize(width: 140, height: 32), color: 0x2e2840, fontSize: 11) {
+            GameCenter.showLeaderboards()
+        }
+        ranks.isHidden = !GameCenter.isSignedIn
+        ranksButton = ranks
     }
 }
 
@@ -376,11 +421,12 @@ final class ResultScene: MenuBase {
 
         let t = Int(state.playTime)
         var rows: [(String, String)] = [
-            ("Hero", "\(state.hero.name)  ·  \(state.mode == .genesis ? "Genesis" : "Adventure")"),
+            ("Hero", "\(state.hero.name)  ·  \(state.daily.map { "Daily \(Daily.label($0))" } ?? state.modeName)"),
             ("Reached", "\(state.floorName)  \(state.biomeName)"),
             ("Time", "\(t / 60)m \(String(format: "%02d", t % 60))s"),
             ("Foes slain", "\(state.kills)   Elites \(state.elites)   Bosses \(state.bossesKilled)"),
             ("Gold held", "\(state.gold)   Blessings \(state.buffs.count)"),
+            ("Score", "\(state.score(victory: victory))" + (state.daily != nil ? "   Today's best \(Save.dailyBest)" : "")),
         ]
         if state.mode == .genesis {
             rows.append(("Trials", "\(state.trialsDone) cleared   Mentor lessons \(state.mentorBuys.reduce(0, +))"))
@@ -445,7 +491,8 @@ final class ResultScene: MenuBase {
         }
         _ = button("PLAY AGAIN", at: CGPoint(x: bx, y: by), size: CGSize(width: 190, height: btnH), color: 0x3d8a4a) { [weak self] in
             guard let self else { return }
-            self.goTo(GameScene(size: self.size, state: RunState(mode: self.state.mode, hero: self.state.hero)))
+            let next = self.state.daily != nil ? Daily.newRun() : RunState(mode: self.state.mode, hero: self.state.hero)
+            self.goTo(GameScene(size: self.size, state: next))
         }
     }
 }

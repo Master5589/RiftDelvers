@@ -7,6 +7,7 @@ enum RunSave {
 
     private struct Snapshot: Codable {
         var genesis: Bool
+        var daily: Int?
         var hero: String
         var stage, floor: Int
         var biomePlan: [Int]
@@ -21,7 +22,7 @@ enum RunSave {
     }
 
     static func store(_ s: RunState) {
-        let snap = Snapshot(genesis: s.mode == .genesis, hero: s.hero.id, stage: s.stage, floor: s.floor, biomePlan: s.biomePlan,
+        let snap = Snapshot(genesis: s.mode == .genesis, daily: s.daily, hero: s.hero.id, stage: s.stage, floor: s.floor, biomePlan: s.biomePlan,
                             maxHP: s.maxHP, hp: s.hp, maxArmor: s.maxArmor, armor: s.armor, maxEnergy: s.maxEnergy, energy: s.energy,
                             gold: s.gold, kills: s.kills, elites: s.elites, bossesKilled: s.bossesKilled,
                             floorsCleared: s.floorsCleared, trialsDone: s.trialsDone, playTime: s.playTime,
@@ -34,6 +35,7 @@ enum RunSave {
         guard let data = UserDefaults.standard.data(forKey: key),
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data), !snap.weapons.isEmpty else { return nil }
         let s = RunState(mode: snap.genesis ? .genesis : .adventure, hero: HeroDef.get(snap.hero))
+        s.daily = snap.daily
         s.stage = snap.stage; s.floor = snap.floor; s.biomePlan = snap.biomePlan
         s.maxHP = snap.maxHP; s.hp = snap.hp
         s.maxArmor = snap.maxArmor; s.armor = snap.armor

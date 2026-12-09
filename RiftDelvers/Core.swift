@@ -103,6 +103,10 @@ enum Save {
     static var totalKills: Int { get { d.integer(forKey: "kills") } set { d.set(newValue, forKey: "kills") } }
     static var bestDepth: Int { get { d.integer(forKey: "best") } set { d.set(newValue, forKey: "best") } }
     static var tutorialDone: Bool { get { d.bool(forKey: "tutorial") } set { d.set(newValue, forKey: "tutorial") } }
+    static var musicOn: Bool { get { d.object(forKey: "music") as? Bool ?? true } set { d.set(newValue, forKey: "music") } }
+    /// Best daily-run score, and the day (yyyymmdd) it was set on.
+    static var dailyDay: Int { get { d.integer(forKey: "dailyDay") } set { d.set(newValue, forKey: "dailyDay") } }
+    static var dailyBest: Int { get { d.integer(forKey: "dailyBest") } set { d.set(newValue, forKey: "dailyBest") } }
 }
 
 enum Haptics {
@@ -240,6 +244,13 @@ final class ButtonNode: SKNode {
     /// Re-style the frame (e.g. highlight a selected card).
     func setFrame(fill: UInt32, border: UInt32) { bg.setStyle(fill: fill, border: border) }
 
+    /// Press feedback, then the action (touch or controller).
+    func activate() {
+        run(.sequence([.scale(to: 0.93, duration: 0.05), .scale(to: 1, duration: 0.06)]))
+        Audio.shared.play(.select)
+        onTap()
+    }
+
     /// `p` is in the parent's coordinate space.
     func hit(_ p: CGPoint) -> Bool {
         guard !isHidden else { return false }
@@ -261,6 +272,7 @@ func lighten(_ c: UInt32, _ f: Double) -> UInt32 {
 class MenuBase: SKScene {
     var buttons: [ButtonNode] = []
     private var pressed: ButtonNode?
+    private let padFocus = PadFocus()
     var built = false
 
     override init(size: CGSize) {
@@ -274,6 +286,7 @@ class MenuBase: SKScene {
 
     override func didMove(to view: SKView) {
         Layout.adopt(view)
+        Audio.shared.playMusic(MusicSynth.menu)
         if !built { built = true; build() }
     }
 
@@ -285,6 +298,10 @@ class MenuBase: SKScene {
     }
 
     func build() {}
+
+    override func update(_ currentTime: TimeInterval) {
+        if let b = padFocus.handle(Gamepad.shared.poll(), buttons: buttons, in: self) { b.activate() }
+    }
 
     func button(_ title: String, at p: CGPoint, size: CGSize, color: UInt32 = 0x3d6bd6, fontSize: CGFloat = 18,
                 in parent: SKNode? = nil, style: PixelPanel.Style = .button, onTap: @escaping () -> Void) -> ButtonNode {

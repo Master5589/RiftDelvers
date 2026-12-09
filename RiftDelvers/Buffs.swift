@@ -42,6 +42,11 @@ enum Buffs {
     static func get(_ id: BuffID) -> BuffDef { all.first { $0.id == id }! }
 
     static func choices(_ n: Int, excluding owned: [BuffID]) -> [BuffDef] {
-        Array(all.filter { !owned.contains($0.id) }.shuffled().prefix(n))
+        var g = SystemRandomNumberGenerator()
+        return choices(n, excluding: owned, using: &g)
+    }
+
+    static func choices<G: RandomNumberGenerator>(_ n: Int, excluding owned: [BuffID], using g: inout G) -> [BuffDef] {
+        Array(all.filter { !owned.contains($0.id) }.shuffled(using: &g).prefix(n))
     }
 }

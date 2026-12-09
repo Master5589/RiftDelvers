@@ -1,5 +1,6 @@
 import AVFoundation
 import QuartzCore
+import UIKit
 
 enum Sfx: CaseIterable {
     case shoot, laser, melee, hit, enemyShoot, explode, coin, energy, hurt, door, select
@@ -7,7 +8,7 @@ enum Sfx: CaseIterable {
 }
 
 /// Tiny chiptune synthesizer: every sound effect is generated at launch, no audio files needed.
-final class Audio {
+final class Audio: NSObject {
     static let shared = Audio()
 
     private let engine = AVAudioEngine()
@@ -17,6 +18,15 @@ final class Audio {
     private var next = 0
     private var started = false
     private let format = AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1)!
+
+    // Music (see Music.swift): one looping track at a time
+    private let musicNode = AVAudioPlayerNode()
+    private var musicCache: [Int: AVAudioPCMBuffer] = [:]
+    private var rendering: Set<Int> = []
+    private var musicTrack: Int?          // what should be playing
+    private var musicLoaded: Int?         // what is looping on the node
+    private var ducked = false
+    private var fadeTimer: Timer?
 
     func start() {
         guard !started else { return }
@@ -29,7 +39,15 @@ final class Audio {
             engine.connect(p, to: engine.mainMixerNode, format: format)
             players.append(p)
         }
+        engine.attach(musicNode)
+        engine.connect(musicNode, to: engine.mainMixerNode, format: format)
+        musicNode.volume = 0
         engine.mainMixerNode.outputVolume = 0.6
+        let nc = NotificationCenter.default
+        // the player started or stopped their own music; a call or headphones stopped the engine
+        nc.addObserver(self, selector: #selector(audioChanged), name: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil)
+        nc.addObserver(self, selector: #selector(audioChanged), name: UIApplication.didBecomeActiveNotification, object: nil)
+        nc.addObserver(self, selector: #selector(audioChanged), name: .AVAudioEngineConfigurationChange, object: engine)
         for s in Sfx.allCases { buffers[s] = synth(s) }
         do {
             try engine.start()
@@ -53,6 +71,102 @@ final class Audio {
         p.volume = volume
         p.scheduleBuffer(buf, at: nil, options: .interrupts, completionHandler: nil)
         if !p.isPlaying { p.play() }
+    }
+
+    // MARK: Music
+
+    /// Loop a track: a biome id, or MusicSynth.menu.
+    func playMusic(_ track: Int) {
+        musicTrack = track
+        ducked = false
+        refreshMusic()
+    }
+
+    /// Quieter behind menus that freeze the game (pause, blessing choice...).
+    func duckMusic(_ on: Bool) {
+        guard ducked != on else { return }
+        ducked = on
+        if musicLoaded != nil { fade(to: musicVolume, over: 0.25) }
+    }
+
+    /// Respects the MUSIC setting, and stays silent while the player listens to their own audio.
+    private var musicAllowed: Bool {
+        Save.musicOn && !AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+    }
+    private var musicVolume: Float { ducked ? 0.12 : 0.4 }
+
+    @objc private func audioChanged() {
+        if !engine.isRunning { musicLoaded = nil }
+        refreshMusic()
+    }
+
+    func refreshMusic() {
+        guard started else { return }
+        guard musicAllowed, let track = musicTrack else {
+            if musicLoaded != nil { fade(to: 0, over: 0.4) { [weak self] in self?.musicNode.stop(); self?.musicLoaded = nil } }
+            return
+        }
+        if musicLoaded == track && engine.isRunning {
+            fade(to: musicVolume, over: 0.4)
+            return
+        }
+        guard let buf = musicCache[track] else { render(track); return }
+        if !engine.isRunning {
+            try? engine.start()
+            guard engine.isRunning else { return }
+        }
+        let begin = { [weak self] in
+            guard let self else { return }
+            // something else was asked for while the old track faded out
+            guard self.musicTrack == track, self.musicAllowed else { self.musicLoaded = nil; self.refreshMusic(); return }
+            self.musicNode.stop()
+            self.musicNode.volume = 0
+            self.musicNode.scheduleBuffer(buf, at: nil, options: .loops)
+            self.musicNode.play()
+            self.musicLoaded = track
+            self.fade(to: self.musicVolume, over: 1.2)
+        }
+        if musicLoaded != nil && musicNode.isPlaying {
+            musicLoaded = -1   // switching
+            fade(to: 0, over: 0.35, then: begin)
+        } else {
+            begin()
+        }
+    }
+
+    private func render(_ track: Int) {
+        guard !rendering.contains(track) else { return }
+        rendering.insert(track)
+        let format = format
+        DispatchQueue.global(qos: .userInitiated).async {
+            let samples = MusicSynth.render(track)
+            DispatchQueue.main.async {
+                let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+                b.frameLength = AVAudioFrameCount(samples.count)
+                samples.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+                self.rendering.remove(track)
+                self.musicCache[track] = b
+                if self.musicTrack == track { self.refreshMusic() }
+            }
+        }
+    }
+
+    private func fade(to target: Float, over dur: Double, then done: (() -> Void)? = nil) {
+        fadeTimer?.invalidate()
+        let from = musicNode.volume
+        let t0 = CACurrentMediaTime()
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                let f = Float(min(1, (CACurrentMediaTime() - t0) / dur))
+                self.musicNode.volume = from + (target - from) * f
+                if f >= 1 {
+                    timer.invalidate()
+                    self.fadeTimer = nil
+                    done?()
+                }
+            }
+        }
     }
 
     // MARK: Synthesis

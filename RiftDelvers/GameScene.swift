@@ -43,6 +43,9 @@ final class GameScene: SKScene {
     var attackPressed = false
     var suppressAttack = false
     var moveVec: CGPoint = .zero
+    let padFocus = PadFocus()
+    /// A button that closed a menu is still held: ignore it until released (no stray shot or purchase).
+    var padHoldOff = false
 
     var enemyTimeScale: CGFloat { chrono > 0 ? (state.skillLevel > 1 && state.hero.skill == .chrono ? 0.15 : 0.3) : 1 }
 
@@ -61,10 +64,12 @@ final class GameScene: SKScene {
         backgroundColor = UIColor(hex: 0x0b0a10)
         // checkpoint the run as it enters this floor, so it survives iOS closing the app
         RunSave.store(state)
+        Audio.shared.playMusic(state.biome)
         NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
                                                name: UIApplication.willResignActiveNotification, object: nil)
 
-        level = DungeonGenerator.generate(stage: state.stage, floor: state.floor, biome: state.biome, seed: UInt64.random(in: 0...UInt64.max))
+        var layoutRNG = state.rng(0)   // the same layout for everyone on the daily run
+        level = DungeonGenerator.generate(stage: state.stage, floor: state.floor, biome: state.biome, seed: layoutRNG.next())
         addChild(world)
         world.addChild(LevelRenderer.build(level))
         buildCrates()
@@ -113,12 +118,27 @@ final class GameScene: SKScene {
         let dt = lastTime == 0 ? 1.0 / 60 : min(1.0 / 30, currentTime - lastTime)
         lastTime = currentTime
         guard built else { return }
+        let pad = Gamepad.shared.poll()
+        if let m = modal, !Debug.autoplay {
+            padHoldOff = true
+            if m is PauseOverlay && (pad.pressed.contains(.pause) || pad.pressed.contains(.back)) {
+                Audio.shared.play(.select)
+                dismissModal()
+            } else if let b = padFocus.handle(pad, buttons: m.buttons, in: m) {
+                b.activate()
+            }
+            hud.refresh(self)
+            return
+        }
         if Debug.autoplay, let m = modal { m.buttons.first?.onTap() }
         if modal != nil {
             hud.refresh(self)
             return
         }
         if tutorialStep != nil { updateTutorial(dt) }
+
+        if !gameOver && pad.active { applyPad(pad) }
+        if modal != nil { return }   // the controller just paused
 
         if !gameOver {
             state.playTime += dt
@@ -358,6 +378,22 @@ final class GameScene: SKScene {
         player.charge = 0
         Audio.shared.play(.select)
         hud.toast(state.weapon.name, color: state.weapon.rarityColor, small: true)
+    }
+
+    // MARK: - Controller input
+
+    private func applyPad(_ pad: Gamepad.Frame) {
+        if pad.pressed.contains(.pause) { presentPause(); return }
+        if joyTouch == nil { moveVec = pad.move }
+        if !pad.attack { padHoldOff = false }
+        if attackTouch == nil {
+            let attack = pad.attack && !padHoldOff
+            if attack && !attackHeld { attackPressed = true }
+            attackHeld = attack
+            hud.attackButton.setPressed(attack)
+        }
+        if pad.pressed.contains(.skill) { useSkill() }
+        if pad.pressed.contains(.swap) { swapWeapon() }
     }
 
     // MARK: - Touch input

@@ -23,9 +23,7 @@ class Overlay: SKNode {
 
     func tap(_ p: CGPoint) {
         for b in buttons where b.isEnabled && b.hit(p) {
-            b.run(.sequence([.scale(to: 0.93, duration: 0.05), .scale(to: 1, duration: 0.06)]))
-            Audio.shared.play(.select)
-            b.onTap()
+            b.activate()
             return
         }
     }
@@ -94,7 +92,8 @@ final class BuffChoiceOverlay: Overlay {
             let desc = wrappedLabel(b.desc, size: 10, width: cardW - 24, color: UIStyle.textMid)
             desc.position = CGPoint(x: 0, y: Layout.snap(name.position.y - name.height / 2 - 10))
             card.addChild(desc)
-            let hint = TextNode("Tap to choose", size: 8, color: UIStyle.textDim)
+            let hint = fittedText(Gamepad.shared.isConnected ? "Press A" : "Tap to choose", size: 8, maxWidth: cardW - 16,
+                                  color: UIStyle.textDim, minSize: 6)
             hint.position = CGPoint(x: 0, y: Layout.snap(-cardH / 2 + 14))
             card.addChild(hint)
             card.alpha = 0
@@ -108,6 +107,7 @@ final class BuffChoiceOverlay: Overlay {
 
 final class PauseOverlay: Overlay {
     private var soundButton: ButtonNode!
+    private var musicButton: ButtonNode!
 
     init(size: CGSize, state: RunState, onResume: @escaping () -> Void, onQuit: @escaping () -> Void) {
         super.init(size: size)
@@ -116,7 +116,7 @@ final class PauseOverlay: Overlay {
         let left = -pw / 2 + 20
 
         let title = TextNode("PAUSED", size: 24, color: UIStyle.textHi)
-        let info = fittedText("\(state.hero.name)  ·  \(state.mode == .genesis ? "Genesis" : "Adventure")  ·  Floor \(state.floorName)  ·  Kills \(state.kills)",
+        let info = fittedText("\(state.hero.name)  ·  \(state.modeName)  ·  Floor \(state.floorName)  ·  Kills \(state.kills)",
                               size: 10, maxWidth: inner, color: UIStyle.textMid)
         let skillHead = TextNode("SKILL \(state.skillLevel > 1 ? "II" : "I") - \(state.hero.skillName)", size: 10,
                                  color: UIColor(hex: 0x9fc8ff), align: .left)
@@ -158,14 +158,21 @@ final class PauseOverlay: Overlay {
         }
 
         let by = Layout.snap(-ph / 2 + 16 + btnH / 2)
-        let bw = Layout.snap(min(150, (inner - 24) / 3))
-        addButton("RESUME", at: CGPoint(x: -(bw + 12), y: by), size: CGSize(width: bw, height: btnH), color: 0x3d8a4a, onTap: onResume)
-        soundButton = addButton(Save.soundOn ? "SOUND ON" : "SOUND OFF", at: CGPoint(x: 0, y: by), size: CGSize(width: bw, height: btnH),
+        let bw = Layout.snap(min(130, (inner - 36) / 4))
+        func bx(_ i: CGFloat) -> CGFloat { Layout.snap((i - 1.5) * (bw + 12)) }
+        addButton("RESUME", at: CGPoint(x: bx(0), y: by), size: CGSize(width: bw, height: btnH), color: 0x3d8a4a, onTap: onResume)
+        soundButton = addButton(Save.soundOn ? "SOUND ON" : "SOUND OFF", at: CGPoint(x: bx(1), y: by), size: CGSize(width: bw, height: btnH),
                                 color: 0x3d5fb8) { [weak self] in
             Save.soundOn.toggle()
             self?.soundButton.label.text = Save.soundOn ? "SOUND ON" : "SOUND OFF"
         }
-        addButton("QUIT RUN", at: CGPoint(x: bw + 12, y: by), size: CGSize(width: bw, height: btnH), color: 0xa83a3a, onTap: onQuit)
+        musicButton = addButton(Save.musicOn ? "MUSIC ON" : "MUSIC OFF", at: CGPoint(x: bx(2), y: by), size: CGSize(width: bw, height: btnH),
+                                color: 0x3d5fb8) { [weak self] in
+            Save.musicOn.toggle()
+            Audio.shared.refreshMusic()
+            self?.musicButton.label.text = Save.musicOn ? "MUSIC ON" : "MUSIC OFF"
+        }
+        addButton("QUIT RUN", at: CGPoint(x: bx(3), y: by), size: CGSize(width: bw, height: btnH), color: 0xa83a3a, onTap: onQuit)
     }
 
     required init?(coder: NSCoder) { fatalError() }

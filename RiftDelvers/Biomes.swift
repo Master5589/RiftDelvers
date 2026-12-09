@@ -23,9 +23,14 @@ enum Biome {
 
     /// One biome per tier, chosen when a run starts. Debug: RD_BIOME=<id> puts every realm tier in that biome.
     static func plan() -> [Int] {
+        var g = SystemRandomNumberGenerator()
+        return plan(using: &g)
+    }
+
+    static func plan<G: RandomNumberGenerator>(using g: inout G) -> [Int] {
         if let forced = Debug.env["RD_BIOME"].flatMap(Int.init), forced >= 0, forced < count {
             return tiers.map { $0 == [rift] ? rift : forced }
         }
-        return tiers.map { $0.randomElement()! }
+        return tiers.map { $0.randomElement(using: &g)! }
     }
 }

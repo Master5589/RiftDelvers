@@ -5,11 +5,13 @@ import SpriteKit
 ///   RD_MODE     = adventure | genesis        RD_HERO = hero id      RD_WEAPON = weapon id
 ///   RD_STAGE / RD_FLOOR / RD_GOLD = numbers  RD_AUTOPLAY = 1 (bot plays)   RD_GOD = 1 (no damage)
 ///   RD_PAGE     = page index for galleries
+///   RD_VPAD     = 1 (on-screen virtual game controller, to test controller input)
 ///   RD_BIOME    = biome id for every realm (see Biome: 0 crypt, 1 frost, 2 forge, 3 rift, 4 grotto, 5 ruins, 6 spire)
 enum Debug {
     static let env = ProcessInfo.processInfo.environment
     static let autoplay = env["RD_AUTOPLAY"] == "1"
     static let god = env["RD_GOD"] == "1"
+    static let virtualPad = env["RD_VPAD"] == "1"
 
     static func initialScene(size: CGSize) -> SKScene {
         let mode: GameMode = env["RD_MODE"] == "genesis" ? .genesis : .adventure
