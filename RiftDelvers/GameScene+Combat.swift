@@ -390,7 +390,7 @@ extension GameScene {
     @discardableResult
     func makeBullet(at p: CGPoint, angle: CGFloat, speed: CGFloat, damage: Int, friendly: Bool, color: UInt32, size: Int) -> Projectile {
         let tex = PixelArt.bullet(radius: size, color: color, outline: friendly ? nil : 0x1a0808)
-        let b = Projectile(tex: tex, pos: p, vel: .polar(angle, speed), damage: damage, friendly: friendly,
+        let b = Projectile(tex: tex, pos: p, vel: .polar(angle, friendly ? speed : speed * state.foeShotSpeed), damage: damage, friendly: friendly,
                            radius: CGFloat(size) * K.px * 0.85 + (friendly ? 0 : 1))
         b.life = friendly ? 1.3 : 7
         b.color = color

@@ -28,18 +28,18 @@ extension GameScene {
     /// Teaches one control at a time; each step ends when the player has done it.
     func updateTutorial(_ dt: TimeInterval) {
         guard let step = tutorialStep, !gameOver else { return }
-        let pad = Gamepad.shared.isConnected
+        let pad = Gamepad.shared.isConnected, keys = Gamepad.shared.prefersKeyboard
         switch step {
         case 0:
-            hud.coach(pad ? "Move with the left stick" : "Drag on the left side to move", target: .joystick)
+            hud.coach(pad ? "Move with the left stick" : keys ? "Move with WASD or the arrow keys" : "Drag on the left side to move", target: .joystick)
             if moveVec.length > 0.2 { tutorialClock += dt }
             if tutorialClock > 0.8 { nextTutorialStep() }
         case 1:
-            hud.coach(pad ? "Hold A or the right trigger to attack" : "Hold the right side to attack", target: .attack)
+            hud.coach(pad ? "Hold A or the right trigger to attack" : keys ? "Hold Space to attack" : "Hold the right side to attack", target: .attack)
             if attackHeld { tutorialClock += dt }
             if tutorialClock > 0.4 { nextTutorialStep() }
         case 2:
-            hud.coach(pad ? "Press X to use your skill" : "Tap the blue button to use your skill", target: .skill)
+            hud.coach(pad ? "Press X to use your skill" : keys ? "Press K or E to use your skill" : "Tap the blue button to use your skill", target: .skill)
             if player.skillCD > 0 { nextTutorialStep() }
         case 3:
             nextTutorialStep()

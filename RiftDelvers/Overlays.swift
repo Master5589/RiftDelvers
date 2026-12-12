@@ -92,7 +92,7 @@ final class BuffChoiceOverlay: Overlay {
             let desc = wrappedLabel(b.desc, size: 10, width: cardW - 24, color: UIStyle.textMid)
             desc.position = CGPoint(x: 0, y: Layout.snap(name.position.y - name.height / 2 - 10))
             card.addChild(desc)
-            let hint = fittedText(Gamepad.shared.isConnected ? "Press A" : "Tap to choose", size: 8, maxWidth: cardW - 16,
+            let hint = fittedText(Gamepad.shared.isConnected ? "Press A" : Gamepad.shared.prefersKeyboard ? "Press Space" : "Tap to choose", size: 8, maxWidth: cardW - 16,
                                   color: UIStyle.textDim, minSize: 6)
             hint.position = CGPoint(x: 0, y: Layout.snap(-cardH / 2 + 14))
             card.addChild(hint)

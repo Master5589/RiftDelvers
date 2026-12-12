@@ -46,6 +46,12 @@ final class RunState {
     let hero: HeroDef
     /// Set for the daily run: the UTC date (yyyymmdd) that seeds its dungeon (see Daily.swift).
     var daily: Int?
+    /// The daily run's one counted attempt of the day; later daily runs that day are practice.
+    var ranked = false
+    /// Makes the whole dungeon repeatable (daily runs and seed codes); nil = a fresh random run.
+    var seed: UInt64?
+    /// Stacked hard modifiers chosen before the run (see Heat.swift); 0 = normal.
+    var heat = 0
     var stage = 0
     var floor = 1
     /// One biome per realm tier for this run (see Biome.tiers).
@@ -90,7 +96,14 @@ final class RunState {
     /// Where the current stage takes place (theme, tiles, monsters, boss).
     var biome: Int { biomePlan[min(max(stage, 0), biomePlan.count - 1)] }
     var biomeName: String { Biome.name(biome) }
-    var modeName: String { daily != nil ? "Daily" : (mode == .genesis ? "Genesis" : "Adventure") }
+    var modeName: String {
+        if daily != nil { return ranked ? "Daily" : "Daily practice" }
+        if let seed { return "Seed \(SeedCode.string(seed))" }
+        let name = mode == .genesis ? "Genesis" : "Adventure"
+        return heat > 0 ? "\(name) · Heat \(heat)" : name
+    }
+    /// Normal runs post to the Adventure / Genesis boards; the daily posts only its ranked attempt.
+    var countsOnLeaderboard: Bool { daily != nil ? ranked : seed == nil }
     var isFinalFloor: Bool { mode == .genesis ? stage == 3 : (stage == 2 && floor == 5) }
     var crit: Int { hero.crit + (has(.sharpshooter) ? 15 : 0) }
     var mentorUpgrades: Int { mentorBuys[0] + mentorBuys[1] + mentorBuys[2] }
@@ -117,13 +130,15 @@ final class RunState {
         if floor > 5 { stage += 1; floor = 1 }
     }
 
-    /// Leaderboard score: how deep, how many foes, and (for a win) how fast.
+    /// Leaderboard score: how deep, how many foes, and (for a win) how fast; Heat multiplies it.
     func score(victory: Bool) -> Int {
-        floorsCleared * 100 + kills * 10 + elites * 25 + bossesKilled * 300 + trialsDone * 50
+        let base = floorsCleared * 100 + kills * 10 + elites * 25 + bossesKilled * 300 + trialsDone * 50
             + (victory ? 2000 + max(0, 3600 - Int(playTime)) : 0)
+        return Int((Double(base) * Heat.multiplier(heat)).rounded())
     }
 
     func gems(victory: Bool) -> Int {
-        kills / 4 + floorsCleared * 2 + bossesKilled * 10 + trialsDone * 4 + (victory ? (mode == .genesis ? 40 : 25) : 0)
+        let base = kills / 4 + floorsCleared * 2 + bossesKilled * 10 + trialsDone * 4 + (victory ? (mode == .genesis ? 40 : 25) : 0)
+        return Int((Double(base) * Heat.multiplier(heat)).rounded())
     }
 }

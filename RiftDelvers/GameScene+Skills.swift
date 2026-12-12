@@ -30,7 +30,7 @@ extension GameScene {
         case .flameNova:
             let rings = lvl2 ? 2 : 1
             for r in 0..<rings {
-                run(.wait(forDuration: Double(r) * 0.18)) { [weak self] in
+                after(Double(r) * 0.18) { [weak self] in
                     guard let self else { return }
                     for i in 0..<24 {
                         let a = CGFloat(i) / 24 * .pi * 2 + CGFloat(r) * 0.13

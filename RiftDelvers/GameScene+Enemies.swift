@@ -158,7 +158,7 @@ extension GameScene {
         let dist = toP.length
         let dirP = toP.normalized
         var move = CGPoint.zero
-        var speed = def.speed * (e.empower > 0 ? 1.35 : 1)
+        var speed = def.speed * (e.empower > 0 ? 1.35 : 1) * state.foeSpeed
         let cdt = CGFloat(dt)
         var generic = true
         if e.empower > 0 { e.empower -= dt }
@@ -392,7 +392,7 @@ extension GameScene {
         guard let mv = e.move else {
             e.bossTimer -= dt
             let want: CGPoint = dist > 170 ? toP.normalized : toP.normalized * -0.6
-            level.move(&e.pos, radius: e.radius * 0.8, by: want * (bd.speed * cdt))
+            level.move(&e.pos, radius: e.radius * 0.8, by: want * (bd.speed * state.foeSpeed * cdt))
             if e.bossTimer <= 0 {
                 var options = (bd.moves + (e.phase2 ? bd.phase2Moves : [])).filter { $0 != e.lastMove }
                 if enemies.filter({ !$0.dead && !$0.isBoss }).count >= 5 { options.removeAll { $0 == .summon || $0 == .graveCall } }

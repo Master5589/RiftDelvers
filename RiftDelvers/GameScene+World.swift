@@ -55,9 +55,10 @@ extension GameScene {
         npc("merchant", palette: ["k": 0x1a1420, "B": 0x8a5a2a, "b": 0x5a3a1a, "a": 0xf5c542, "e": 0xffe066],
             line: "Merchant: \"Fine wares, fair prices!\"", at: r.worldPoint(0.5, 0.84))
         var g = state.rng(2, r.id)
-        let w1 = Weapons.random(depth: state.depth + 3, minRarity: 1, using: &g)
-        var w2 = Weapons.random(depth: state.depth, using: &g)
-        if w2.id == w1.id { w2 = Weapons.random(depth: state.depth + 2, using: &g) }
+        let sealed = state.sealedWeapons
+        let w1 = Weapons.random(depth: state.depth + 3, minRarity: 1, excluding: sealed, using: &g)
+        var w2 = Weapons.random(depth: state.depth, excluding: sealed, using: &g)
+        if w2.id == w1.id { w2 = Weapons.random(depth: state.depth + 2, excluding: sealed, using: &g) }
         let goods: [ShopGood] = [.weapon(w1), .weapon(w2), .potion, .energyPotion]
         for (i, g) in goods.enumerated() {
             let price: Int
@@ -144,7 +145,7 @@ extension GameScene {
         var g = state.rng(5, r.id, r.wavesLeft)
         let count = min(10, 3 + d / 3 + Int.random(in: 0...2, using: &g))
         let pool = Enemies.pool(biome: state.biome)
-        let eliteChance = 0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)
+        let eliteChance = (0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)) * state.eliteBoost
         for _ in 0..<count {
             let pos = level.randomFloor(in: r, awayFrom: player.pos, minDist: 130)
             spawnEnemy(pool.randomElement(using: &g)!, at: pos, room: r, elite: Double.random(in: 0..<1, using: &g) < eliteChance)
@@ -153,7 +154,7 @@ extension GameScene {
 
     @discardableResult
     func spawnEnemy(_ def: EnemyDef, at p: CGPoint, room: Room, elite: Bool) -> Enemy {
-        let hpScale = 1 + 0.13 * Double(state.depth) + (state.mode == .genesis ? 0.15 : 0)
+        let hpScale = (1 + 0.13 * Double(state.depth) + (state.mode == .genesis ? 0.15 : 0)) * state.foeHP
         let e = Enemy(def: def, room: room, at: p, hpScale: hpScale, elite: elite)
         world.addChild(e.node)
         enemies.append(e)
@@ -174,7 +175,7 @@ extension GameScene {
         Audio.shared.play(.roar)
         shake(12)
         let e = Enemy(def: Enemies.get(bd.minions[0]), boss: bd, room: r, at: r.worldPoint(0.5, 0.62),
-                      hpScale: state.mode == .genesis ? 1.25 : 1, elite: false)
+                      hpScale: (state.mode == .genesis ? 1.25 : 1) * state.foeHP, elite: false)
         e.spawnTimer = 1.5
         world.addChild(e.node)
         enemies.append(e)
@@ -285,7 +286,7 @@ extension GameScene {
         let pos = e.pos
         let room = e.room
         for i in 0..<7 {
-            run(.wait(forDuration: Double(i) * 0.14)) { [weak self] in
+            after(Double(i) * 0.14) { [weak self] in
                 guard let self else { return }
                 let p = pos + CGPoint(x: rnd(-50, 50), y: rnd(-50, 50))
                 self.burst(at: p, color: UIColor(hex: e.bulletColor), count: 14, speed: 200, size: 6)
@@ -293,7 +294,7 @@ extension GameScene {
                 Audio.shared.play(.explode)
             }
         }
-        run(.wait(forDuration: 1.1)) { [weak self] in
+        after(1.1) { [weak self] in
             guard let self else { return }
             self.clearRoom(room)
             for _ in 0..<18 { self.dropPickup(.coin, value: 1, at: pos) }
@@ -506,7 +507,7 @@ extension GameScene {
             it.sprite?.texture = Tex.chest(boss ? 2 : 0, open: true)
             Audio.shared.play(.chest)
             var g = state.rng(3, level.room(at: it.pos)?.id ?? 0)
-            let w = Weapons.random(depth: state.depth + (boss ? 5 : 1), minRarity: boss ? 2 : 0, using: &g)
+            let w = Weapons.random(depth: state.depth + (boss ? 5 : 1), minRarity: boss ? 2 : 0, excluding: state.sealedWeapons, using: &g)
             addInteractable(.weapon(w), at: it.pos + CGPoint(x: 0, y: -38))
             burst(at: it.pos, color: UIColor(hex: 0xf2c94c), count: 12, speed: 120)
         case .rewardChest:
@@ -518,6 +519,7 @@ extension GameScene {
             if chance(0.3) { dropPickup(.health, value: 2, at: it.pos) }
             for p in pickups { p.magnet = true }
         case .weapon(let w):
+            Codex.discover(w)
             if state.weapons.count < 2 {
                 state.weapons.append(w)
                 state.slot = state.weapons.count - 1
@@ -585,7 +587,7 @@ extension GameScene {
             }
             if state.skillLevel == 1 && state.mentorUpgrades >= 3 {
                 state.skillLevel = 2
-                run(.wait(forDuration: 0.4)) { [weak self] in
+                after(0.4) { [weak self] in
                     guard let self else { return }
                     self.hud.banner("SKILL UPGRADED", sub: self.state.hero.skillUpgrade, color: UIColor(hex: 0x7ef0c0))
                     Audio.shared.play(.skill)
@@ -649,7 +651,7 @@ extension GameScene {
         if let t = state.trial, t.kind == .speed, !t.done, !t.failed { trialProgress(.speed, t.goal) }
         Audio.shared.play(.portal)
         player.node.run(.group([.scale(to: 0, duration: 0.5), .rotate(byAngle: 8, duration: 0.5)]))
-        run(.wait(forDuration: 0.8)) { [weak self] in
+        after(0.8) { [weak self] in
             guard let self else { return }
             if self.state.isFinalFloor {
                 self.state.floorsCleared += 1
@@ -663,6 +665,8 @@ extension GameScene {
 
     func playerDied() {
         gameOver = true
+        // bank the run now, not after the death animation: force-quitting during "YOU FELL" can't undo it
+        let result = RunRecord.finish(state, victory: false)
         clearInput()
         Haptics.big()
         Audio.shared.play(.death)
@@ -670,29 +674,15 @@ extension GameScene {
         burst(at: player.pos, color: UIColor(hex: 0xe0384a), count: 24, speed: 160, size: 5)
         player.node.run(.group([.rotate(toAngle: .pi / 2, duration: 0.3), .fadeAlpha(to: 0.5, duration: 0.3)]))
         hud.banner("YOU FELL", sub: "\(state.floorName) · \(state.biomeName)", color: UIColor(hex: 0xff5a5a))
-        run(.wait(forDuration: 2.2)) { [weak self] in self?.finishRun(victory: false) }
+        after(2.2) { [weak self] in self?.showResults(result) }
     }
 
     func finishRun(victory: Bool) {
-        let gems = state.gems(victory: victory)
-        RunSave.clear()
-        Save.gems += gems
-        Save.runs += 1
-        Save.totalKills += state.kills
-        if victory {
-            if state.mode == .genesis { Save.genesisVictories += 1 } else { Save.victories += 1 }
-        }
-        Save.bestDepth = max(Save.bestDepth, state.depth + (victory ? 1 : 0))
-        let score = state.score(victory: victory)
-        if let day = state.daily {
-            // a daily run finished after midnight UTC was a different dungeon from today's board
-            if day == Daily.today { GameCenter.submit(score, to: [GameCenter.daily]) }
-            if Save.dailyDay != day { Save.dailyDay = day; Save.dailyBest = 0 }
-            Save.dailyBest = max(Save.dailyBest, score)
-        } else {
-            GameCenter.submit(score, to: [state.mode == .genesis ? GameCenter.genesis : GameCenter.adventure])
-        }
-        goTo(ResultScene(size: size, state: state, victory: victory, gems: gems))
+        showResults(RunRecord.finish(state, victory: victory))
+    }
+
+    private func showResults(_ result: RunResult) {
+        goTo(ResultScene(size: size, state: state, result: result))
     }
 
     /// Called once when a floor begins (after the level and HUD exist).
@@ -702,9 +692,10 @@ extension GameScene {
         if state.mode == .genesis { state.trial = Trial.random(depth: state.depth) }
         hud.banner(state.floorName, sub: state.biomeName)
         Audio.shared.play(.portal)
-        // the tutorial offers the first blessing itself, once the controls are learned
+        // the tutorial offers the first blessing itself, once the controls are learned.
+        // `after` waits out a pause menu opened in the meantime, so the blessing is never skipped.
         if state.mode == .adventure && tutorialStep == nil {
-            run(.wait(forDuration: 0.6)) { [weak self] in self?.presentBuffChoice() }
+            after(0.6) { [weak self] in self?.presentBuffChoice() }
         }
     }
 
@@ -753,8 +744,10 @@ extension GameScene {
 
     private func presentQuitConfirm() {
         let gems = state.gems(victory: false)
+        let ranked = state.daily != nil && state.ranked
         showModal(ConfirmOverlay(size: size, title: "QUIT THIS RUN?",
-                                 message: "Your run ends here. You keep the \(gems) gems earned so far.",
+                                 message: (ranked ? "Today's ranked attempt ends here, scoring \(state.score(victory: false))." : "Your run ends here.")
+                                    + " You keep the \(gems) gems earned so far.",
                                  cancel: "KEEP PLAYING", confirm: "QUIT RUN", onCancel: { [weak self] in
             self?.dismissModal()
             self?.presentPause(sound: false)

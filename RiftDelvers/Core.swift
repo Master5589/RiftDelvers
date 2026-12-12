@@ -86,29 +86,6 @@ func tileHash(_ x: Int, _ y: Int, _ salt: Int = 0) -> UInt32 {
     return h
 }
 
-// MARK: - Persistence
-
-enum Save {
-    private static let d = UserDefaults.standard
-    static var gems: Int { get { d.integer(forKey: "gems") } set { d.set(newValue, forKey: "gems") } }
-    static var unlocked: Set<String> {
-        get { Set(d.stringArray(forKey: "unlocked") ?? ["warden", "ranger"]) }
-        set { d.set(Array(newValue), forKey: "unlocked") }
-    }
-    static var selectedHero: String { get { d.string(forKey: "hero") ?? "warden" } set { d.set(newValue, forKey: "hero") } }
-    static var soundOn: Bool { get { d.object(forKey: "sound") as? Bool ?? true } set { d.set(newValue, forKey: "sound") } }
-    static var runs: Int { get { d.integer(forKey: "runs") } set { d.set(newValue, forKey: "runs") } }
-    static var victories: Int { get { d.integer(forKey: "wins") } set { d.set(newValue, forKey: "wins") } }
-    static var genesisVictories: Int { get { d.integer(forKey: "gwins") } set { d.set(newValue, forKey: "gwins") } }
-    static var totalKills: Int { get { d.integer(forKey: "kills") } set { d.set(newValue, forKey: "kills") } }
-    static var bestDepth: Int { get { d.integer(forKey: "best") } set { d.set(newValue, forKey: "best") } }
-    static var tutorialDone: Bool { get { d.bool(forKey: "tutorial") } set { d.set(newValue, forKey: "tutorial") } }
-    static var musicOn: Bool { get { d.object(forKey: "music") as? Bool ?? true } set { d.set(newValue, forKey: "music") } }
-    /// Best daily-run score, and the day (yyyymmdd) it was set on.
-    static var dailyDay: Int { get { d.integer(forKey: "dailyDay") } set { d.set(newValue, forKey: "dailyDay") } }
-    static var dailyBest: Int { get { d.integer(forKey: "dailyBest") } set { d.set(newValue, forKey: "dailyBest") } }
-}
-
 enum Haptics {
     static let light = UIImpactFeedbackGenerator(style: .light)
     static let heavy = UIImpactFeedbackGenerator(style: .heavy)
@@ -288,11 +265,22 @@ class MenuBase: SKScene {
         Layout.adopt(view)
         Audio.shared.playMusic(MusicSynth.menu)
         if !built { built = true; build() }
+        // progress synced from another device (gems, unlocks...) shows up straight away
+        NotificationCenter.default.addObserver(self, selector: #selector(rebuild), name: Save.changed, object: nil)
+    }
+
+    override func willMove(from view: SKView) {
+        NotificationCenter.default.removeObserver(self, name: Save.changed, object: nil)
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
         guard built, size != oldSize else { return }
+        rebuild()
+    }
+
+    @objc func rebuild() {
         removeAllChildren()
+        removeAllActions()
         buttons.removeAll()
         build()
     }
@@ -300,7 +288,9 @@ class MenuBase: SKScene {
     func build() {}
 
     override func update(_ currentTime: TimeInterval) {
-        if let b = padFocus.handle(Gamepad.shared.poll(), buttons: buttons, in: self) { b.activate() }
+        let input = Gamepad.shared.poll()
+        guard !SystemUI.isShowingSheet else { return }
+        if let b = padFocus.handle(input, buttons: buttons, in: self) { b.activate() }
     }
 
     func button(_ title: String, at p: CGPoint, size: CGSize, color: UInt32 = 0x3d6bd6, fontSize: CGFloat = 18,

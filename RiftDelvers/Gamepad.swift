@@ -1,11 +1,13 @@
 import GameController
 import SpriteKit
 
-/// Game controller input (Xbox, PlayStation, MFi...). The active scene polls it once per frame.
+/// Game controller and keyboard input. The active scene polls it once per frame.
 ///   Left stick / d-pad  move, and move the highlight in menus
 ///   A or right trigger  attack (hold), interact, press the highlighted button
 ///   X or left trigger   skill          Y or a shoulder button  swap weapon
 ///   Menu                pause / resume B                       resume from pause
+/// Keyboard (iPad keyboards, and the Mac): WASD or arrows move, Space / J / Return attack and press,
+/// K / E / Shift skill, Q / Tab swap, Esc or P pause (Esc also resumes).
 final class Gamepad {
     static let shared = Gamepad()
 
@@ -22,6 +24,8 @@ final class Gamepad {
     private var virtualPad: GCVirtualController?
 
     var isConnected: Bool { pad != nil }
+    /// Prompts name keys rather than touch controls (on a Mac, where there is no touch screen).
+    var prefersKeyboard: Bool { pad == nil && ProcessInfo.processInfo.isiOSAppOnMac }
 
     private var pad: GCExtendedGamepad? {
         virtualPad?.controller?.extendedGamepad ?? GCController.current?.extendedGamepad
@@ -29,18 +33,32 @@ final class Gamepad {
     }
 
     func poll() -> Frame {
-        guard let pad else { held = []; return Frame() }
-        let stick = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value), y: CGFloat(pad.leftThumbstick.yAxis.value))
-        let dpad = CGPoint(x: CGFloat(pad.dpad.xAxis.value), y: CGFloat(pad.dpad.yAxis.value))
-        var move = stick.length > 0.18 ? stick : dpad      // dead zone
-        if move.length > 1 { move = move.normalized }
-
+        let keys = GCKeyboard.coalesced?.keyboardInput
+        guard pad != nil || keys != nil else { held = []; return Frame() }
+        var move = CGPoint.zero
         var now: Set<Button> = []
-        if pad.buttonA.isPressed || pad.rightTrigger.isPressed { now.insert(.attack) }
-        if pad.buttonX.isPressed || pad.leftTrigger.isPressed { now.insert(.skill) }
-        if pad.buttonY.isPressed || pad.leftShoulder.isPressed || pad.rightShoulder.isPressed { now.insert(.swap) }
-        if pad.buttonMenu.isPressed { now.insert(.pause) }
-        if pad.buttonB.isPressed { now.insert(.back) }
+        if let pad {
+            let stick = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value), y: CGFloat(pad.leftThumbstick.yAxis.value))
+            let dpad = CGPoint(x: CGFloat(pad.dpad.xAxis.value), y: CGFloat(pad.dpad.yAxis.value))
+            move = stick.length > 0.18 ? stick : dpad      // dead zone
+            if pad.buttonA.isPressed || pad.rightTrigger.isPressed { now.insert(.attack) }
+            if pad.buttonX.isPressed || pad.leftTrigger.isPressed { now.insert(.skill) }
+            if pad.buttonY.isPressed || pad.leftShoulder.isPressed || pad.rightShoulder.isPressed { now.insert(.swap) }
+            if pad.buttonMenu.isPressed { now.insert(.pause) }
+            if pad.buttonB.isPressed { now.insert(.back) }
+        }
+        if let keys {
+            func down(_ codes: GCKeyCode...) -> Bool { codes.contains { keys.button(forKeyCode: $0)?.isPressed == true } }
+            let kx: CGFloat = (down(.keyD, .rightArrow) ? 1 : 0) - (down(.keyA, .leftArrow) ? 1 : 0)
+            let ky: CGFloat = (down(.keyW, .upArrow) ? 1 : 0) - (down(.keyS, .downArrow) ? 1 : 0)
+            if kx != 0 || ky != 0 { move = CGPoint(x: kx, y: ky) }
+            if down(.spacebar, .keyJ, .returnOrEnter) { now.insert(.attack) }
+            if down(.keyK, .keyE, .leftShift, .rightShift) { now.insert(.skill) }
+            if down(.keyQ, .tab) { now.insert(.swap) }
+            if down(.escape, .keyP) { now.insert(.pause) }
+            if down(.escape) { now.insert(.back) }
+        }
+        if move.length > 1 { move = move.normalized }
         if move.y > 0.6 { now.insert(.up) }
         if move.y < -0.6 { now.insert(.down) }
         if move.x < -0.6 { now.insert(.left) }

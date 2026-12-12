@@ -64,6 +64,7 @@ final class GameScene: SKScene {
         backgroundColor = UIColor(hex: 0x0b0a10)
         // checkpoint the run as it enters this floor, so it survives iOS closing the app
         RunSave.store(state)
+        state.weapons.forEach(Codex.discover)
         Audio.shared.playMusic(state.biome)
         NotificationCenter.default.addObserver(self, selector: #selector(appWillResignActive),
                                                name: UIApplication.willResignActiveNotification, object: nil)
@@ -109,6 +110,8 @@ final class GameScene: SKScene {
     /// Notification shade, incoming call, app switcher...: freeze the fight behind the pause menu.
     @objc private func appWillResignActive() {
         guard built, !gameOver else { return }
+        // the app may be closed from here: a resumed floor must not give back HP lost on it
+        RunSave.lowerHP(to: state.hp)
         presentPause(sound: false)
     }
 
@@ -169,6 +172,12 @@ final class GameScene: SKScene {
         updateCamera(dt)
         hud.refresh(self)
         attackPressed = false
+    }
+
+    /// Runs `block` after `delay` of game time. It runs on `world`, so it waits while a menu pauses the game
+    /// (a scene-level wait would keep counting behind the pause menu).
+    func after(_ delay: TimeInterval, _ block: @escaping () -> Void) {
+        world.run(.wait(forDuration: delay), completion: block)
     }
 
     private func updateCamera(_ dt: TimeInterval) {
@@ -244,10 +253,10 @@ final class GameScene: SKScene {
         if p.frenzy > 0 { p.frenzy -= dt }
 
         // Armor regeneration
-        let quick = state.has(.quickRecharge)
-        if p.sinceHit > (quick ? 1.5 : 3.0) && state.armor < state.maxArmor {
+        let quick = state.has(.quickRecharge), slow = state.armorRegenSlowdown
+        if p.sinceHit > (quick ? 1.5 : 3.0) * slow && state.armor < state.maxArmor {
             p.armorTick += dt
-            if p.armorTick >= (quick ? 0.5 : 1.0) {
+            if p.armorTick >= (quick ? 0.5 : 1.0) * slow {
                 p.armorTick = 0
                 state.armor += 1
             }

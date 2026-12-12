@@ -36,6 +36,7 @@ final class GameViewController: UIViewController {
         Layout.safe = view.safeAreaInsets
         guard !presented, view.bounds.width > 0, let sk = view as? SKView else { return }
         presented = true
+        Save.start()
         Audio.shared.start()
         GameCenter.authenticate()
         if Debug.virtualPad { Gamepad.shared.connectVirtualPad() }

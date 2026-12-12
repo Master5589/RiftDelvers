@@ -401,12 +401,13 @@ enum Weapons {
 
     static func get(_ id: String) -> WeaponDef { all.first { $0.id == id } ?? all[0] }
 
-    /// Weighted random weapon; deeper floors favour higher rarity.
-    static func random<G: RandomNumberGenerator>(depth: Int, minRarity: Int = 0, using g: inout G) -> WeaponDef {
+    /// Weighted random weapon; deeper floors favour higher rarity. `excluding`: sealed weapons (see Codex).
+    static func random<G: RandomNumberGenerator>(depth: Int, minRarity: Int = 0, excluding: Set<String> = [],
+                                                 using g: inout G) -> WeaponDef {
         let d = Double(depth)
         let weights: [Double] = [26, 30, 22 + d, 10 + d * 1.2, 3 + d * 0.6, 0.6 + d * 0.3]
         var pool: [(WeaponDef, Double)] = []
-        for w in all where w.rarity >= minRarity { pool.append((w, weights[w.rarity])) }
+        for w in all where w.rarity >= minRarity && !excluding.contains(w.id) { pool.append((w, weights[w.rarity])) }
         let total = pool.reduce(0) { $0 + $1.1 }
         var roll = Double.random(in: 0..<total, using: &g)
         for (w, wt) in pool {

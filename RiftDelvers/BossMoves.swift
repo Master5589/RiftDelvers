@@ -55,7 +55,7 @@ extension GameScene {
             if level.collides(spot, 14) { spot = level.randomFloor(in: e.room, awayFrom: player.pos, minDist: 110, margin: 2) }
             telegraphRing(at: spot, radius: 12, color: e.bulletColor, duration: delay)
             let id = ids[i % ids.count]
-            run(.wait(forDuration: delay)) { [weak self, weak e] in
+            after(delay) { [weak self, weak e] in
                 guard let self, let e, !e.dead, !self.gameOver else { return }
                 let m = self.spawnEnemy(Enemies.get(id), at: spot, room: e.room, elite: false)
                 m.spawnTimer = 0.3
