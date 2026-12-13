@@ -53,6 +53,8 @@ enum InteractKind {
     case mentor(MentorGood)
     case portal
     case shrine
+    /// One end of a pair of gates a rift shift opens; leads to the other end.
+    case riftGate(to: CGPoint)
 }
 
 final class Interactable {
@@ -61,6 +63,7 @@ final class Interactable {
     var pos: CGPoint
     let prompt: TextNode
     var used = false
+    var isGate: Bool { if case .riftGate = kind { return true }; return false }
     var reach: CGFloat = 50
     var sprite: SKSpriteNode?
 

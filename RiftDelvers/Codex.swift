@@ -2,11 +2,13 @@ import Foundation
 
 /// The weapon codex: every weapon the player has held, and the sealed ones gems add to the drop pool.
 /// Legendary and Mythic weapons start sealed. Daily and seed runs ignore seals (everyone gets the
-/// same loot); weapons found there still count as discovered.
+/// same loot); weapons found there still count as discovered. Seed runs pay no gems for that reason.
 enum Codex {
     static let sealedRarity = 4
 
-    static func price(_ w: WeaponDef) -> Int { w.rarity >= 5 ? 240 : 120 }
+    /// 60 for a Legendary, 120 for a Mythic: 2,100 for all 25, so a few good runs unseal a favourite.
+    /// (Spending is worked out from what's unsealed, so lowering prices refunds the difference.)
+    static func price(_ w: WeaponDef) -> Int { w.rarity >= 5 ? 120 : 60 }
 
     static func isSealed(_ w: WeaponDef) -> Bool { w.rarity >= sealedRarity && !Save.unsealed.contains(w.id) }
 
@@ -24,7 +26,6 @@ enum Codex {
     @discardableResult
     static func unseal(_ w: WeaponDef) -> Bool {
         guard isSealed(w), Save.gems >= price(w) else { return false }
-        Save.gems -= price(w)
         var u = Save.unsealed
         u.insert(w.id)
         Save.unsealed = u

@@ -23,12 +23,13 @@ enum Daily {
         return "\(months[max(0, min(11, day / 100 % 100 - 1))]) \(day % 100)"
     }
 
-    /// The first daily run of the day is the ranked one (it uses up the attempt as it starts);
-    /// the rest are practice on the same dungeon.
-    static func newRun(day: Int = today) -> RunState {
+    /// A ranked run uses up the day's one attempt as it starts; practice runs on the same dungeon
+    /// never count (and can be played before the ranked one).
+    static func newRun(day: Int = today, ranked: Bool) -> RunState {
         let s = seededRun(seed: UInt64(day), hero: hero(day))
         s.daily = day
-        s.ranked = Save.rankedDay != day
+        if s.dailyRule == .glassCannon { s.maxHP = max(2, s.maxHP / 2); s.hp = s.maxHP }
+        s.ranked = ranked && Save.rankedDay != day
         if s.ranked { Save.rankedDay = day }
         return s
     }
@@ -43,6 +44,26 @@ enum Daily {
     }
 
     static var rankedAttemptLeft: Bool { Save.rankedDay != today }
+
+    /// Days in a row with a ranked daily, still alive if the last one was today or yesterday.
+    static var currentStreak: Int {
+        let t = today
+        return Save.streakDay == t || Save.streakDay == dayBefore(t) ? Save.dailyStreak : 0
+    }
+
+    /// When the next daily starts (00:00 UTC), e.g. "5h 12m (4:00 PM)" in the player's own time.
+    static func nextDailyText(now: Date = Date()) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let next = cal.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime) ?? now
+        let mins = max(0, Int(next.timeIntervalSince(now)) / 60)
+        let f = DateFormatter()
+        f.timeStyle = .short
+        f.dateStyle = .none
+        // iOS puts a narrow no-break space before "PM", which the pixel font can't draw
+        let time = f.string(from: next).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+        return "\(mins / 60)h \(String(format: "%02d", mins % 60))m (\(time))"
+    }
 
     /// Records the ranked attempt's score and the streak of days in a row with one.
     static func recordRanked(day: Int, score: Int) {
@@ -82,6 +103,33 @@ enum Daily {
         if s.seed != nil && s.daily == nil { lines.append("Same dungeon: enter code \(SeedCode.string(s.seed!)) in SEED RUN") }
         return lines.joined(separator: "\n")
     }
+}
+
+/// The daily's twist, so each day feels like its own event and not just a fixed dungeon.
+enum DailyRule: Int, CaseIterable {
+    case none, armory, goldRush, eliteHunt, glassCannon, treasure
+
+    /// Each day gets one rule (never `none`); normal and seed runs have none.
+    static func forDay(_ day: Int) -> DailyRule {
+        var g = SeededRNG(seed: UInt64(day) ^ 0xD411_7E5E)
+        return allCases.dropFirst().randomElement(using: &g)!
+    }
+
+    var title: String { ["", "Armory", "Gold Rush", "Elite Hunt", "Glass Cannon", "Treasure Trove"][rawValue] }
+    var desc: String {
+        ["", "Reward chests hold weapons", "Double gold, but armor never recharges", "Elites are 3x as common",
+         "+40% damage, half max HP", "Twice as many reward chests"][rawValue]
+    }
+
+    var chestBoost: Double { self == .treasure ? 2 : 1 }
+    var goldBoost: Double { self == .goldRush ? 2 : 1 }
+    var armorRegen: Bool { self != .goldRush }
+    var eliteBoost: Double { self == .eliteHunt ? 3 : 1 }
+    var damageBoost: Double { self == .glassCannon ? 1.4 : 1 }
+}
+
+extension RunState {
+    var dailyRule: DailyRule { daily.map(DailyRule.forDay) ?? .none }
 }
 
 /// Six-letter codes for seeded runs, so friends can play the same dungeon. Crockford base 32:

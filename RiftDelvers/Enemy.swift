@@ -20,6 +20,8 @@ final class Enemy {
     let elite: Bool
 
     var spawnTimer: TimeInterval = 0.9
+    /// Seeds this foe's drops (see RunState.enemyDrops); waves set it from the floor's seed.
+    var lootRoll = UInt64.random(in: 0...UInt64.max)
     var attackTimer: TimeInterval
     var telegraph: TimeInterval = 0
     var wanderDir: CGPoint = .zero

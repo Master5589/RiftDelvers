@@ -3,8 +3,10 @@ import Foundation
 /// Saved data. Progress (gems, unlocks, stats, codex, achievements, daily record) is mirrored to iCloud
 /// key-value storage, so it follows the player to a new device; settings stay on each device.
 ///
-/// Devices merge without losing progress: totals take the larger value, sets are combined, and the
-/// daily record follows the later day. Gems are kept as two totals (earned and spent) for that reason.
+/// Devices merge without losing or duplicating progress: counts (gems earned, runs, kills...) are kept
+/// per device and added up, records take the larger value, sets are combined, and the daily record
+/// follows the later day. Gems spent are never stored: they're worked out from what's owned (heroes
+/// and unsealed weapons), so two devices buying different things offline both pay for them.
 enum Save {
     static var defaults = UserDefaults.standard
     /// iCloud key-value storage; nil turns syncing off (unit tests).
@@ -14,24 +16,22 @@ enum Save {
 
     // MARK: Progress (synced)
 
-    static var gems: Int {
-        get { gemsEarned - gemsSpent }
-        set {
-            let delta = newValue - gems
-            if delta > 0 { gemsEarned += delta } else { gemsSpent -= delta }
-        }
+    /// What the player can spend: everything earned minus the price of everything owned.
+    static var gems: Int { gemsEarned - gemsSpent }
+    static var gemsEarned: Int { get { counter("gemsBy") } set { setCounter("gemsBy", newValue) } }
+    static var gemsSpent: Int {
+        HeroDef.all.filter { unlocked.contains($0.id) }.reduce(0) { $0 + $1.cost }
+            + Weapons.all.filter { unsealed.contains($0.id) }.reduce(0) { $0 + Codex.price($1) }
     }
-    static var gemsEarned: Int { get { int("gemsEarned") } set { put("gemsEarned", newValue) } }
-    static var gemsSpent: Int { get { int("gemsSpent") } set { put("gemsSpent", newValue) } }
     static var unlocked: Set<String> {
         get { Set(defaults.stringArray(forKey: "unlocked") ?? ["warden", "ranger"]) }
         set { put("unlocked", newValue.sorted()) }
     }
-    static var runs: Int { get { int("runs") } set { put("runs", newValue) } }
-    static var victories: Int { get { int("wins") } set { put("wins", newValue) } }
-    static var genesisVictories: Int { get { int("gwins") } set { put("gwins", newValue) } }
-    static var totalKills: Int { get { int("kills") } set { put("kills", newValue) } }
-    static var totalTrials: Int { get { int("trials") } set { put("trials", newValue) } }
+    static var runs: Int { get { counter("runsBy") } set { setCounter("runsBy", newValue) } }
+    static var victories: Int { get { counter("winsBy") } set { setCounter("winsBy", newValue) } }
+    static var genesisVictories: Int { get { counter("gwinsBy") } set { setCounter("gwinsBy", newValue) } }
+    static var totalKills: Int { get { counter("killsBy") } set { setCounter("killsBy", newValue) } }
+    static var totalTrials: Int { get { counter("trialsBy") } set { setCounter("trialsBy", newValue) } }
     static var bestDepth: Int { get { int("best") } set { put("best", newValue) } }
     static var tutorialDone: Bool { get { defaults.bool(forKey: "tutorial") } set { put("tutorial", newValue) } }
     /// The ranked daily attempt's score, and its day (yyyymmdd).
@@ -61,6 +61,27 @@ enum Save {
     // MARK: Storage
 
     private static func int(_ k: String) -> Int { defaults.integer(forKey: k) }
+
+    /// This install's id in the per-device counts (never synced).
+    static var deviceID: String {
+        if let id = defaults.string(forKey: "deviceID") { return id }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: "deviceID")
+        return id
+    }
+
+    private static func counts(_ k: String) -> [String: Int] {
+        (defaults.dictionary(forKey: k) ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }
+    }
+
+    /// A count kept per device: the total is the sum, and each device only ever changes its own entry.
+    private static func counter(_ k: String) -> Int { counts(k).values.reduce(0, +) }
+
+    private static func setCounter(_ k: String, _ total: Int) {
+        var c = counts(k)
+        c[deviceID, default: 0] += total - counter(k)
+        put(k, c)
+    }
     private static func strings(_ k: String) -> Set<String> { Set(defaults.stringArray(forKey: k) ?? []) }
 
     private static func put(_ k: String, _ v: Any) {
@@ -69,14 +90,16 @@ enum Save {
     }
 
     enum Merge: Equatable {
-        case max, union, any
+        /// perDevice: [device: count] dictionaries, combined entry by entry (each entry only grows).
+        case max, union, any, perDevice
         /// The value from whichever side has the later day in `dayKey` (the larger value on a tie).
         case followsDay(String)
     }
 
     static let synced: [String: Merge] = [
-        "gemsEarned": .max, "gemsSpent": .max, "runs": .max, "wins": .max, "gwins": .max, "kills": .max,
-        "trials": .max, "best": .max, "heatMax": .max, "rankedDay": .max,
+        "gemsBy": .perDevice, "runsBy": .perDevice, "winsBy": .perDevice, "gwinsBy": .perDevice,
+        "killsBy": .perDevice, "trialsBy": .perDevice,
+        "best": .max, "heatMax": .max, "rankedDay": .max,
         "unlocked": .union, "unsealed": .union, "discovered": .union, "achievements": .union,
         "tutorial": .any,
         "dailyDay": .max, "dailyBest": .followsDay("dailyDay"),
@@ -97,6 +120,9 @@ enum Save {
                 out[k] = Set((a as? [String] ?? []) + (b as? [String] ?? [])).sorted()
             case .any:
                 out[k] = (a as? Bool ?? false) || (b as? Bool ?? false)
+            case .perDevice:
+                let da = (a as? [String: Any] ?? [:]).compactMapValues(num), db = (b as? [String: Any] ?? [:]).compactMapValues(num)
+                out[k] = da.merging(db) { Swift.max($0, $1) }
             case .followsDay(let dayKey):
                 let da = num(local[dayKey]) ?? 0, db = num(cloud[dayKey]) ?? 0
                 out[k] = da == db ? Swift.max(num(a) ?? 0, num(b) ?? 0) : (da > db ? num(a) ?? 0 : num(b) ?? 0)
@@ -118,17 +144,30 @@ enum Save {
         }
     }
 
-    /// Before iCloud sync, gems were a single number.
-    static func migrateLegacyGems() {
-        guard defaults.object(forKey: "gemsEarned") == nil, defaults.object(forKey: "gems") != nil else { return }
-        put("gemsEarned", defaults.integer(forKey: "gems"))
-        put("gemsSpent", 0)
+    /// Older saves kept each count as one number ("runs"), and gems as one balance ("gems") or as
+    /// earned and spent totals. They move into a shared "legacy" entry of the per-device counts. Every
+    /// device migrating holds the same already-merged numbers, so legacy entries combine by max, not sum.
+    static func migrateLegacyCounts() {
+        func old(_ k: String) -> Int? {
+            let a = (defaults.object(forKey: k) as? NSNumber)?.intValue, b = (cloud?.object(forKey: k) as? NSNumber)?.intValue
+            return a == nil && b == nil ? nil : Swift.max(a ?? 0, b ?? 0)
+        }
+        for (oldKey, newKey) in [("runs", "runsBy"), ("wins", "winsBy"), ("gwins", "gwinsBy"), ("kills", "killsBy"), ("trials", "trialsBy")]
+        where defaults.object(forKey: newKey) == nil {
+            if let v = old(oldKey) { put(newKey, ["legacy": v]) }
+        }
+        guard defaults.object(forKey: "gemsBy") == nil else { return }
+        // keep the balance the player had: what they had left plus what they own is now worth
+        let balance: Int?
+        if let earned = old("gemsEarned") { balance = earned - (old("gemsSpent") ?? 0) }
+        else { balance = (defaults.object(forKey: "gems") as? NSNumber)?.intValue }
+        if let balance { put("gemsBy", ["legacy": balance + gemsSpent]) }
         defaults.removeObject(forKey: "gems")
     }
 
     /// At launch: upgrade old saves, pull progress from iCloud and keep listening for it.
     static func start() {
-        migrateLegacyGems()
+        migrateLegacyCounts()
         guard let cloud else { return }
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
                                                object: cloud, queue: .main) { _ in

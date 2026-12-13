@@ -23,7 +23,10 @@ enum Heat {
 extension RunState {
     var foeSpeed: CGFloat { heat >= 1 ? 1.15 : 1 }
     var foeShotSpeed: CGFloat { heat >= 2 ? 1.2 : 1 }
-    var foeHP: Double { heat >= 3 ? 1.25 : 1 }
+    var foeHP: Double { (heat >= 3 ? 1.25 : 1) * (isRookieRealm ? 0.8 : 1) }
+    /// A player's first few Adventure runs face a gentler first realm, so the first run usually reaches
+    /// the first boss. Normal runs at Heat 0 only: seeded runs stay the same for everyone.
+    var isRookieRealm: Bool { mode == .adventure && seed == nil && heat == 0 && stage == 0 && Save.runs < 3 && Save.victories == 0 }
     /// How many times longer armor takes to start recharging and to gain each point.
     var armorRegenSlowdown: Double { heat >= 4 ? 2 : 1 }
     var eliteBoost: Double { heat >= 5 ? 2.5 : 1 }

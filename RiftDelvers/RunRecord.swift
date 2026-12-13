@@ -14,7 +14,7 @@ enum RunRecord {
         RunSave.clear()
         let gems = s.gems(victory: victory)
         let score = s.score(victory: victory)
-        Save.gems += gems
+        Save.gemsEarned += gems
         Save.runs += 1
         Save.totalKills += s.kills
         Save.totalTrials += s.trialsDone

@@ -1,6 +1,6 @@
 import SpriteKit
 
-private func backdrop(_ scene: SKScene, biome: Int) {
+func backdrop(_ scene: SKScene, biome: Int) {
     let cols = Int(scene.size.width / 32) + 2
     let rows = Int(scene.size.height / 32) + 2
     let bg = SKSpriteNode(texture: PixelArt.floorBackdrop(biome: biome, cols: cols, rows: rows))
@@ -26,7 +26,7 @@ private func backdrop(_ scene: SKScene, biome: Int) {
     scene.run(.repeatForever(.sequence([emit, .wait(forDuration: 0.3)])))
 }
 
-private func heroSprite(_ h: HeroDef, scale: CGFloat) -> SKSpriteNode {
+func heroSprite(_ h: HeroDef, scale: CGFloat) -> SKSpriteNode {
     let s = pixelSprite(h.texture, scale: scale)
     s.anchorPoint = CGPoint(x: 0.5, y: 0)   // breathe from the feet
     s.run(.repeatForever(.sequence([.scaleY(to: 0.96, duration: 0.55), .scaleY(to: 1, duration: 0.55)])))
@@ -49,7 +49,7 @@ func gemCounter(_ scene: SKScene, value: Int, right: CGFloat, top: CGFloat) -> T
 }
 
 /// Usable horizontal half-width inside the safe area.
-private func safeHalfWidth(_ size: CGSize) -> CGFloat {
+func safeHalfWidth(_ size: CGSize) -> CGFloat {
     size.width / 2 - max(20, max(Layout.safe.left, Layout.safe.right) + 10)
 }
 
@@ -142,12 +142,14 @@ final class MenuScene: MenuBase {
         let dailyHero = Daily.hero(day)
         let daily = button("DAILY RUN", at: CGPoint(x: 0, y: Layout.snap(advY - 2 * stepY)), size: CGSize(width: bw, height: bh), color: 0xa8741a, fontSize: 20) { [weak self] in
             guard let self else { return }
-            self.goTo(GameScene(size: self.size, state: Daily.newRun(day: day)))
+            self.goTo(DailyScene(size: self.size))
         }
         // one ranked attempt a day, then practice on the same dungeon
         let status = Daily.rankedAttemptLeft ? "1 ranked attempt"
-            : (Save.dailyDay == day ? "ranked \(Save.dailyBest) · practice" : "practice")
-        let dailySub = TextNode("\(Daily.label(day)) · \(dailyHero.name) · \(status)", size: 9, color: UIStyle.textMid)
+            : (Save.dailyDay == day ? "ranked \(Save.dailyBest)" : "practice")
+        let streak = Daily.currentStreak > 0 ? " · streak \(Daily.currentStreak)" : ""
+        let dailySub = TextNode("\(Daily.label(day)) · \(dailyHero.name) · \(DailyRule.forDay(day).title) · \(status)\(streak)",
+                                size: 9, color: UIStyle.textMid)
         dailySub.position = CGPoint(x: 0, y: Layout.snap(-bh / 2 - 12))
         daily.addChild(dailySub)
 
@@ -416,7 +418,6 @@ final class HeroSelectScene: MenuBase {
             state.heat = Heat.selected
             goTo(GameScene(size: size, state: state))
         } else if Save.gems >= hero.cost {
-            Save.gems -= hero.cost
             var u = Save.unlocked
             u.insert(hero.id)
             Save.unlocked = u
@@ -470,6 +471,9 @@ final class ResultScene: MenuBase {
             ("Gold held", "\(state.gold)   Blessings \(state.buffs.count)"),
             ("Score", "\(result.score)" + (state.daily == nil ? "" : (state.ranked ? "   Ranked for \(Daily.label(state.daily!))" : "   Practice, not ranked"))),
         ]
+        if state.daily != nil && state.ranked {
+            rows.append(("Daily streak", Daily.currentStreak == 1 ? "1 day" : "\(Daily.currentStreak) days in a row"))
+        }
         if !result.achievements.isEmpty {
             rows.append(("Achievement", result.achievements.map(\.title).joined(separator: ", ")))
         }
@@ -543,7 +547,9 @@ final class ResultScene: MenuBase {
             let s = self.state
             let next: RunState
             if s.daily != nil {
-                next = Daily.newRun()                                     // today's daily (practice once ranked is used)
+                // through the confirm screen: after 00:00 UTC "again" would be tomorrow's ranked attempt
+                self.goTo(DailyScene(size: self.size))
+                return
             } else if let seed = s.seed {
                 next = Daily.seededRun(seed: seed, hero: s.hero)          // the same seed again
             } else {

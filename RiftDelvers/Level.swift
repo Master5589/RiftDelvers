@@ -23,6 +23,8 @@ final class Room {
     var visited = false
     var wavesLeft = 0
     var tookDamage = false
+    /// Torn open by a rift shift (RiftShift.swift): a cleared room that fills with rift foes again.
+    var breach = false
 
     init(id: Int, gx: Int, gy: Int, type: RoomType) {
         self.id = id; self.gx = gx; self.gy = gy; self.type = type
@@ -97,9 +99,16 @@ final class Level {
     }
 
     func randomFloor(in room: Room, awayFrom avoid: CGPoint, minDist: CGFloat, margin: Int = 1) -> CGPoint {
+        var g = SystemRandomNumberGenerator()
+        return randomFloor(in: room, awayFrom: avoid, minDist: minDist, margin: margin, using: &g)
+    }
+
+    /// Seeded runs pass their generator so foes appear in the same spots (unless the player stands there).
+    func randomFloor<G: RandomNumberGenerator>(in room: Room, awayFrom avoid: CGPoint, minDist: CGFloat, margin: Int = 1,
+                                               using g: inout G) -> CGPoint {
         for _ in 0..<60 {
-            let x = Int.random(in: (room.x0 + margin)...(room.x0 + room.w - 1 - margin))
-            let y = Int.random(in: (room.y0 + margin)...(room.y0 + room.h - 1 - margin))
+            let x = Int.random(in: (room.x0 + margin)...(room.x0 + room.w - 1 - margin), using: &g)
+            let y = Int.random(in: (room.y0 + margin)...(room.y0 + room.h - 1 - margin), using: &g)
             guard tile(x, y) == .floor else { continue }
             let p = center(x, y)
             if p.dist(avoid) >= minDist { return p }

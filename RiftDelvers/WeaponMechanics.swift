@@ -957,8 +957,10 @@ extension GameScene {
         }
         for b in projectiles where !b.friendly && !b.dead {
             for i in 0..<n where segDist(b.pos, pts[i], pts[i + 1]) < 7 {
-                b.dead = true
-                burst(at: b.pos, color: .white, count: 2, speed: 50)
+                if state.has(.deflector) { reflect(b, angle: (b.pos - p.pos).angle) } else {
+                    b.dead = true
+                    burst(at: b.pos, color: .white, count: 2, speed: 50)
+                }
                 break
             }
         }

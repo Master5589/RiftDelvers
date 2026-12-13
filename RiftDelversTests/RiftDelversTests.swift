@@ -38,7 +38,7 @@ struct RiftDelversTests {
     }
 
     @Test func checkpointKeepsDailySeedAndHeat() throws {
-        let s = Daily.newRun(day: 20261211)
+        let s = Daily.newRun(day: 20261211, ranked: true)
         s.stage = 1; s.floor = 3; s.hp = 5; s.gold = 40
         RunSave.store(s)
 
@@ -69,7 +69,7 @@ struct RiftDelversTests {
     }
 
     @Test func checkpointsFromBeforeSeedsAndHeatStillLoad() throws {
-        let s = Daily.newRun(day: 20261209)
+        let s = Daily.newRun(day: 20261209, ranked: true)
         RunSave.store(s)
         // strip the fields this update added, as an older save would lack them
         let data = try #require(Save.defaults.data(forKey: "run"))
@@ -85,6 +85,26 @@ struct RiftDelversTests {
 
     // MARK: - Seeds and the daily run
 
+    @Test func seededFloorsRollTheSameBossChestsAndDrops() {
+        func rolls(_ seed: UInt64) -> [String] {
+            let s = Daily.seededRun(seed: seed, hero: HeroDef.get("warden"))
+            var out: [String] = []
+            for (stage, floor) in [(0, 1), (0, 5), (1, 5), (2, 3)] {
+                s.stage = stage; s.floor = floor
+                out.append(s.boss.id)
+                for room in 0..<36 {
+                    out.append("\(s.rewardChest(room: room)) \(s.rewardChestDrops(room: room))")
+                    var wave = s.rng(5, room, 1)
+                    out.append("\(s.enemyDrops(roll: wave.next(), elite: room % 5 == 0))")
+                }
+                for tile in stride(from: 0, to: 2000, by: 37) { out.append(String(describing: s.crateDrop(tile: tile))) }
+            }
+            return out
+        }
+        #expect(rolls(424_242) == rolls(424_242))
+        #expect(rolls(424_242) != rolls(424_243))
+    }
+
     @Test func seededRunsRepeatExactly() {
         let a = Daily.seededRun(seed: 123_456, hero: HeroDef.get("warden"))
         let b = Daily.seededRun(seed: 123_456, hero: HeroDef.get("warden"))
@@ -96,7 +116,7 @@ struct RiftDelversTests {
     }
 
     @Test func dailySeedIsTheDate() {
-        #expect(Daily.newRun(day: 20261211).seed == 20261211)
+        #expect(Daily.newRun(day: 20261211, ranked: false).seed == 20261211)
     }
 
     @Test func seedCodesRoundTrip() {
@@ -111,11 +131,13 @@ struct RiftDelversTests {
         #expect(SeedCode.parse("ABCDEU") == nil)
     }
 
-    @Test func onlyTheFirstDailyRunOfTheDayIsRanked() {
-        let ranked = Daily.newRun(day: 20261210)
-        let practice = Daily.newRun(day: 20261210)
+    @Test func theDailyHasOneRankedAttemptAndUnlimitedPractice() {
+        let warmUp = Daily.newRun(day: 20261210, ranked: false)
+        #expect(!warmUp.ranked)                    // practice first doesn't use up the attempt
+        let ranked = Daily.newRun(day: 20261210, ranked: true)
+        let practice = Daily.newRun(day: 20261210, ranked: true)
         #expect(ranked.ranked)
-        #expect(!practice.ranked)
+        #expect(!practice.ranked)                  // asking again the same day gets practice
 
         practice.floorsCleared = 9
         _ = RunRecord.finish(practice, victory: false)
@@ -146,6 +168,52 @@ struct RiftDelversTests {
         #expect(text.contains("🟩🟩🟩🟩👑 🟩🟩💀"))
         #expect(text.contains("Seed K7Q2MX"))
         #expect(text.contains("score 1234"))
+    }
+
+    @Test func eachDayHasOneRule() {
+        for day in [20261210, 20261211, 20270101] {
+            #expect(DailyRule.forDay(day) != .none)
+            #expect(DailyRule.forDay(day) == DailyRule.forDay(day))
+            #expect(Daily.newRun(day: day, ranked: false).dailyRule == DailyRule.forDay(day))
+        }
+        #expect(newRun().dailyRule == .none)
+        #expect(Set((20260101..<20260131).map(DailyRule.forDay)).count > 2)
+    }
+
+    @Test func seedRunsPayNoGems() {
+        let seeded = Daily.seededRun(seed: 77, hero: HeroDef.get("warden"))
+        let daily = Daily.newRun(day: 20261212, ranked: false)
+        for s in [seeded, daily] { s.kills = 40; s.floorsCleared = 6; s.bossesKilled = 1 }
+        #expect(seeded.gems(victory: true) == 0)
+        #expect(daily.gems(victory: true) > 0)
+        _ = RunRecord.finish(seeded, victory: true)
+        #expect(Save.gems == 0)
+    }
+
+    // MARK: - Blessings
+
+    @Test func combosNeedTwoSchools() {
+        var g = SeededRNG(seed: 1)
+        for _ in 0..<200 {
+            #expect(Buffs.choices(3, excluding: [], using: &g).allSatisfy { !$0.isCombo })
+            #expect(Buffs.choices(3, excluding: [.burnRounds, .powerShot], using: &g).allSatisfy { !$0.isCombo })   // one school
+        }
+        #expect(Buffs.combosOpen([.burnRounds, .frostRounds]).map(\.id) == [.thermalShock])
+        let offer = Buffs.choices(3, excluding: [.burnRounds, .frostRounds], using: &g)
+        #expect(offer.count == 3)
+        #expect(offer.contains { $0.id == .thermalShock })   // an open combo is always on offer
+        #expect(Set(offer.map(\.id)).count == 3)
+        #expect(Buffs.combosOpen([.burnRounds, .frostRounds, .thermalShock]).isEmpty)
+    }
+
+    @Test func blessingsComeEveryOtherFloor() {
+        let s = newRun()
+        let offers = (1...5).map { f -> Bool in s.floor = f; return s.offersBlessingOnArrival }
+        #expect(offers == [true, false, true, false, false])   // floor 5's comes after the boss
+        #expect(Set(Buffs.all.filter { !$0.isCombo }.map(\.school)) == Set(School.allCases))
+        for school in School.allCases {
+            #expect(Buffs.all.filter { !$0.isCombo && $0.school == school }.count == 6)
+        }
     }
 
     // MARK: - Heat
@@ -189,7 +257,7 @@ struct RiftDelversTests {
     @Test func unsealingCostsGemsAndAddsToThePool() throws {
         let w = try #require(Weapons.all.first { $0.rarity == 4 })
         #expect(!Codex.unseal(w))                  // can't afford it
-        Save.gems = Codex.price(w)
+        Save.gemsEarned = Codex.price(w)
         #expect(Codex.unseal(w))
         #expect(Save.gems == 0)
         #expect(!Codex.sealed.contains(w.id))
@@ -198,32 +266,48 @@ struct RiftDelversTests {
 
     // MARK: - Saved progress and iCloud merging
 
-    @Test func gemsAreEarnedMinusSpent() {
-        Save.gems += 50
-        Save.gems -= 20
-        #expect(Save.gemsEarned == 50)
-        #expect(Save.gemsSpent == 20)
-        #expect(Save.gems == 30)
+    @Test func gemsSpentIsWhatTheOwnedThingsCost() throws {
+        Save.gemsEarned = 300
+        Save.unlocked = Save.unlocked.union(["pyro"])                       // 60
+        let w = try #require(Weapons.all.first { $0.rarity == 4 })
+        #expect(Codex.unseal(w))                                            // 60
+        #expect(Save.gemsSpent == 120)
+        #expect(Save.gems == 180)
     }
 
-    @Test func oldGemCountMigrates() {
+    @Test func oldSavesMigrateKeepingTheBalance() {
         Save.defaults.set(77, forKey: "gems")
-        Save.migrateLegacyGems()
+        Save.defaults.set(12, forKey: "runs")
+        Save.migrateLegacyCounts()
         #expect(Save.gems == 77)
+        #expect(Save.runs == 12)
         #expect(Save.defaults.object(forKey: "gems") == nil)
-        Save.migrateLegacyGems()                   // only once
-        #expect(Save.gems == 77)
+        Save.migrateLegacyCounts()                 // only once
+        #expect(Save.gems == 77 && Save.runs == 12)
     }
 
-    @Test func devicesMergeWithoutLosingProgress() {
+    @Test func earnedAndSpentTotalsMigrate() {
+        // the previous version: earned and spent totals, with Pyromancer bought
+        Save.defaults.set(500, forKey: "gemsEarned")
+        Save.defaults.set(60, forKey: "gemsSpent")
+        Save.unlocked = Save.unlocked.union(["pyro"])
+        Save.migrateLegacyCounts()
+        #expect(Save.gems == 440)
+    }
+
+    @Test func twoDevicesPlayingOfflineBothKeepEverything() {
+        // each earned gems and bought a different hero offline; both already held the same migrated 100
         let m = Save.merged(
-            local: ["gemsEarned": 300, "runs": 4, "unlocked": ["warden", "ranger"], "tutorial": false,
-                    "dailyDay": 20261210, "dailyBest": 900],
-            cloud: ["gemsEarned": 250, "runs": 9, "unlocked": ["warden", "pyro"], "tutorial": true,
-                    "dailyDay": 20261211, "dailyBest": 400])
-        #expect(m["gemsEarned"] as? Int == 300)
-        #expect(m["runs"] as? Int == 9)
-        #expect(m["unlocked"] as? [String] == ["pyro", "ranger", "warden"])
+            local: ["gemsBy": ["phone": 300, "legacy": 100], "runsBy": ["phone": 4], "unlocked": ["warden", "ranger", "pyro"],
+                    "tutorial": false, "dailyDay": 20261210, "dailyBest": 900],
+            cloud: ["gemsBy": ["ipad": 250, "legacy": 100], "runsBy": ["ipad": 9, "phone": 2], "unlocked": ["warden", "ranger", "tinker"],
+                    "tutorial": true, "dailyDay": 20261211, "dailyBest": 400])
+        for (k, v) in m { Save.defaults.set(v, forKey: k) }
+        #expect(Save.gemsEarned == 650)            // nothing earned on either device is lost
+        #expect(Save.gemsSpent == 180)             // both heroes are paid for: 60 + 120
+        #expect(Save.gems == 470)
+        #expect(Save.runs == 13)                   // the phone's newer count (4) wins over iCloud's older 2
+        #expect(m["unlocked"] as? [String] == ["pyro", "ranger", "tinker", "warden"])
         #expect(m["tutorial"] as? Bool == true)
         #expect(m["dailyDay"] as? Int == 20261211)
         #expect(m["dailyBest"] as? Int == 400)    // the later day's score, even though it is lower

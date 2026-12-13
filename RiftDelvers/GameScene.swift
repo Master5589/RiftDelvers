@@ -29,10 +29,14 @@ final class GameScene: SKScene {
     /// Smoothed (unsnapped) camera focus; the camera itself sits on the art-pixel grid.
     var camFocus: CGPoint = .zero
     var floorTime: TimeInterval = 0
+    /// Each floor's rift shifts once (see RiftShift.swift).
+    var riftShifted = false
     var noEnergyCooldown: TimeInterval = 0
     /// First-launch coaching (see Tutorial.swift); nil when not teaching.
     var tutorialStep: Int?
     var tutorialClock: TimeInterval = 0
+    /// A one-time tip shown after the tutorial (see Tutorial.swift): text, highlighted control, seconds left.
+    var tip: (text: String, target: HUD.CoachTarget?, time: TimeInterval)?
     private var lastTime: TimeInterval = 0
     private var built = false
 
@@ -138,7 +142,7 @@ final class GameScene: SKScene {
             hud.refresh(self)
             return
         }
-        if tutorialStep != nil { updateTutorial(dt) }
+        if tutorialStep != nil { updateTutorial(dt) } else if tip != nil { updateTip(dt) }
 
         if !gameOver && pad.active { applyPad(pad) }
         if modal != nil { return }   // the controller just paused
@@ -251,10 +255,11 @@ final class GameScene: SKScene {
         p.swing -= dt
         if p.aegis > 0 { p.aegis -= dt }
         if p.frenzy > 0 { p.frenzy -= dt }
+        if p.adrenaline > 0 { p.adrenaline -= dt }
 
         // Armor regeneration
         let quick = state.has(.quickRecharge), slow = state.armorRegenSlowdown
-        if p.sinceHit > (quick ? 1.5 : 3.0) * slow && state.armor < state.maxArmor {
+        if state.dailyRule.armorRegen && p.sinceHit > (quick ? 1.5 : 3.0) * slow && state.armor < state.maxArmor {
             p.armorTick += dt
             if p.armorTick >= (quick ? 0.5 : 1.0) * slow {
                 p.armorTick = 0
@@ -268,6 +273,7 @@ final class GameScene: SKScene {
         var speed = state.hero.speed
         if state.has(.swiftness) { speed *= 1.15 }
         if p.frenzy > 0 { speed *= 1.3 }
+        if p.adrenaline > 0 { speed *= 1.4 }
         let delta: CGPoint
         if p.dashTime > 0 {
             p.dashTime -= dt
@@ -314,7 +320,7 @@ final class GameScene: SKScene {
         handleAttack(dt)
 
         let w = state.weapon
-        p.updateVisual(dt, moving: moveVec.length > 0.1 || p.dashTime > 0, isMelee: w.kind == .melee, arc: w.arc)
+        p.updateVisual(dt, moving: moveVec.length > 0.1 || p.dashTime > 0, isMelee: w.kind == .melee && w.mech == .none, arc: w.arc)
         p.chargeRing.isHidden = p.charge <= 0
         if p.charge > 0 && w.chargeTime > 0 {
             let f = CGFloat(p.charge / w.chargeTime)
@@ -378,7 +384,7 @@ final class GameScene: SKScene {
         }
     }
 
-    var fireRateMod: Double { (state.has(.rapidFire) ? 0.85 : 1) * (player.frenzy > 0 ? 0.5 : 1) }
+    var fireRateMod: Double { (state.has(.rapidFire) ? 0.85 : 1) * (player.frenzy > 0 ? 0.5 : 1) * (player.adrenaline > 0 ? 0.7 : 1) }
 
     func swapWeapon() {
         guard state.weapons.count > 1, !gameOver else { return }

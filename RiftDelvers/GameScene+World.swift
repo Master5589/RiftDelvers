@@ -93,7 +93,7 @@ extension GameScene {
             c.node.removeFromParent()
             burst(at: level.center(x, y), color: UIColor(hex: 0xa0683a), count: 10, speed: 120, size: 5)
             Audio.shared.play(.hit)
-            if chance(0.3) { dropPickup(chance(0.5) ? .coin : .energy, value: chance(0.5) ? 1 : 3, at: level.center(x, y)) }
+            if let d = state.crateDrop(tile: i) { dropPickup(d.coin ? .coin : .energy, value: d.value, at: level.center(x, y)) }
         } else {
             crates[i] = c
             c.node.run(.sequence([.moveBy(x: 2, y: 0, duration: 0.03), .moveBy(x: -2, y: 0, duration: 0.03)]))
@@ -126,7 +126,7 @@ extension GameScene {
             spawnBoss(r)
         } else {
             var g = state.rng(4, r.id)
-            r.wavesLeft = 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1, using: &g)
+            r.wavesLeft = r.breach ? 2 : 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1, using: &g)
             spawnWave(r)
         }
     }
@@ -144,11 +144,15 @@ extension GameScene {
         // on the daily run every player meets the same foes in each wave (where they appear still varies)
         var g = state.rng(5, r.id, r.wavesLeft)
         let count = min(10, 3 + d / 3 + Int.random(in: 0...2, using: &g))
-        let pool = Enemies.pool(biome: state.biome)
-        let eliteChance = (0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)) * state.eliteBoost
+        // a breach fills with foes from the rift itself, and more of them are elites
+        let pool = Enemies.pool(biome: r.breach ? Biome.rift : state.biome)
+        let eliteChance = (0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)) * state.eliteBoost * state.dailyRule.eliteBoost
+            * (r.breach ? 2 : 1)
         for _ in 0..<count {
-            let pos = level.randomFloor(in: r, awayFrom: player.pos, minDist: 130)
-            spawnEnemy(pool.randomElement(using: &g)!, at: pos, room: r, elite: Double.random(in: 0..<1, using: &g) < eliteChance)
+            let pos = level.randomFloor(in: r, awayFrom: player.pos, minDist: 130, using: &g)
+            let def = pool.randomElement(using: &g)!
+            let elite = Double.random(in: 0..<1, using: &g) < eliteChance
+            spawnEnemy(def, at: pos, room: r, elite: elite).lootRoll = g.next()
         }
     }
 
@@ -170,7 +174,7 @@ extension GameScene {
     }
 
     private func spawnBoss(_ r: Room) {
-        let bd = Enemies.boss(biome: state.biome)
+        let bd = state.boss
         hud.banner(bd.name, sub: bd.title, color: UIColor(hex: 0xff5a5a))
         Audio.shared.play(.roar)
         shake(12)
@@ -189,8 +193,15 @@ extension GameScene {
         unlockDoors()
         Audio.shared.play(.door)
         for p in pickups { p.magnet = true }
-        if r.type == .combat && chance(0.3) { addInteractable(.rewardChest, at: r.center) }
+        if r.type == .combat && state.rewardChest(room: r.id) {
+            addInteractable(state.dailyRule == .armory ? .weaponChest : .rewardChest, at: r.center)
+        }
         if !r.tookDamage { trialProgress(.untouchable, 1) }
+        riftRoomCleared(r)
+        if state.has(.feast) && r.isCombat && state.hp < state.maxHP {
+            state.hp += 1
+            hud.toast("+1 HP", color: UIColor(hex: 0xe0384a), small: true)
+        }
         hud.minimap.update(level, current: currentRoom)
     }
 
@@ -252,18 +263,20 @@ extension GameScene {
             trialProgress(.elites, 1)
         }
 
-        var coins = Int.random(in: 0...2) + (e.elite ? 3 : 0)
-        if state.has(.fortune) { coins = Int((Double(coins) * 1.5).rounded(.up)) }
-        if state.mode == .genesis { coins += 1 }
-        for _ in 0..<coins { dropPickup(.coin, value: 1, at: e.pos) }
-        for _ in 0..<Int.random(in: 1...3) { dropPickup(.energy, value: 3, at: e.pos) }
-        if chance(e.elite ? 0.2 : 0.025) { dropPickup(.health, value: 2, at: e.pos) }
+        let drops = state.enemyDrops(roll: e.lootRoll, elite: e.elite)
+        for _ in 0..<drops.coins { dropPickup(.coin, value: 1, at: e.pos) }
+        for _ in 0..<drops.energy { dropPickup(.energy, value: 3, at: e.pos) }
+        if drops.health > 0 { dropPickup(.health, value: 2, at: e.pos) }
 
         if e.def.deathRing > 0 {
             ring(e.pos, count: e.def.deathRing, speed: 130, color: e.def.bulletColor, offset: rnd(0, 1))
         }
         enemyDied(e)
         if state.has(.volatile) { explode(at: e.pos, radius: 54, damage: scaledDamage(4), friendly: true, color: 0xff6a2a) }
+        if state.has(.wildfire) {
+            for o in enemies where o.active && o.pos.dist(e.pos) < 90 { o.burn = 3 }
+            burst(at: e.pos, color: UIColor(hex: 0xffc04a), count: 12, speed: 150)
+        }
         if state.has(.bloodthirst) && chance(0.05) {
             state.hp = min(state.maxHP, state.hp + 1)
             hud.toast("+1 HP", color: UIColor(hex: 0xe0384a), small: true)
@@ -304,6 +317,9 @@ extension GameScene {
             self.addInteractable(.bossChest, at: room.worldPoint(0.5, 0.42))
             self.addInteractable(.portal, at: room.worldPoint(0.5, 0.72))
             self.hud.banner("BOSS DEFEATED", sub: e.boss?.name ?? "", color: UIColor(hex: 0xf2c94c))
+            if self.state.mode == .adventure && !self.state.isFinalFloor {
+                self.after(2.2) { [weak self] in self?.presentBuffChoice() }
+            }
         }
     }
 
@@ -344,9 +360,19 @@ extension GameScene {
         case .coin:
             state.gold += pk.value
             trialProgress(.collector, pk.value)
+            if state.has(.bloodMoney) {
+                state.bloodMoneyGold += pk.value
+                if state.bloodMoneyGold >= 20 {
+                    state.bloodMoneyGold -= 20
+                    if state.hp < state.maxHP {
+                        state.hp += 1
+                        hud.toast("+1 HP", color: UIColor(hex: 0xe0a040), small: true)
+                    }
+                }
+            }
             Audio.shared.play(.coin, volume: 0.6)
         case .energy:
-            state.energy = min(state.maxEnergy, state.energy + pk.value)
+            state.energy = min(state.maxEnergy, state.energy + (state.has(.overclock) ? pk.value * 3 / 2 : pk.value))
             Audio.shared.play(.energy, volume: 0.4)
         case .health:
             state.hp = min(state.maxHP, state.hp + pk.value)
@@ -426,6 +452,14 @@ extension GameScene {
             it.node.addChild(s)
             priceTag("\(state.mentorPrice(g))g")
             it.reach = 40
+        case .riftGate:
+            for (i, col) in [UInt32(0x8a1a7a), 0xff5ad8, 0xffc0f0].enumerated() {
+                let r = pixelSprite(PixelArt.ring(radius: 13 - i * 4, thickness: 2, color: col), scale: 1.2)
+                r.yScale = 1.2 * 0.55
+                r.run(.repeatForever(.rotate(byAngle: i % 2 == 0 ? -4 : 5, duration: 1)))
+                it.node.addChild(r)
+            }
+            it.reach = 40
         case .portal:
             for (i, col) in [UInt32(0x5a3ab0), 0x8a5aff, 0xd0b0ff].enumerated() {
                 let r = pixelSprite(PixelArt.ring(radius: 16 - i * 4, thickness: 2, color: col), scale: 1.3)
@@ -469,6 +503,7 @@ extension GameScene {
             let price = state.mentorPrice(g)
             return ("Train: \(g.name) - \(price)g", state.gold >= price ? yes : no)
         case .portal: return (state.isFinalFloor ? "Step into the light" : "Enter the portal", UIColor(hex: 0xd0b0ff))
+        case .riftGate: return ("Step through the rift gate", UIColor(hex: 0xff8ae8))
         case .shrine: return ("Offer 2 HP for a blessing", UIColor(hex: 0xff8a9a))
         }
     }
@@ -476,7 +511,8 @@ extension GameScene {
     func updateInteractables() {
         var best: Interactable?
         var bd = CGFloat.greatestFiniteMagnitude
-        for it in interactables where !it.used {
+        // gates sleep during a fight, so attacking near one doesn't step through it
+        for it in interactables where !it.used && !(it.isGate && encounter != nil) {
             let d = it.pos.dist(player.pos)
             if d < it.reach && d < bd { bd = d; best = it }
         }
@@ -514,9 +550,10 @@ extension GameScene {
             it.used = true
             it.sprite?.texture = Tex.chest(1, open: true)
             Audio.shared.play(.chest)
-            for _ in 0..<Int.random(in: 4...8) { dropPickup(.coin, value: 1, at: it.pos) }
-            for _ in 0..<Int.random(in: 3...6) { dropPickup(.energy, value: 4, at: it.pos) }
-            if chance(0.3) { dropPickup(.health, value: 2, at: it.pos) }
+            let drops = state.rewardChestDrops(room: level.room(at: it.pos)?.id ?? 0)
+            for _ in 0..<drops.coins { dropPickup(.coin, value: 1, at: it.pos) }
+            for _ in 0..<drops.energy { dropPickup(.energy, value: 4, at: it.pos) }
+            if drops.health > 0 { dropPickup(.health, value: 2, at: it.pos) }
             for p in pickups { p.magnet = true }
         case .weapon(let w):
             Codex.discover(w)
@@ -534,6 +571,11 @@ extension GameScene {
             player.charge = 0
             Audio.shared.play(.select)
             hud.toast(w.name, color: w.rarityColor)
+            if state.weapons.count == 2 {
+                let pad = Gamepad.shared.isConnected, keys = Gamepad.shared.prefersKeyboard
+                showTip("swap", pad ? "You carry two weapons. Press Y to swap." : keys ? "You carry two weapons. Press Q to swap."
+                        : "You carry two weapons. Tap the small button to swap.", target: pad || keys ? nil : .swap)
+            }
         case .shop(let good, let price):
             guard state.gold >= price else {
                 Audio.shared.play(.error)
@@ -562,7 +604,7 @@ extension GameScene {
                 hud.toast("The Mentor wants \(price) gold", color: UIColor(hex: 0xff6a6a), small: true)
                 return
             }
-            if g == .insight && Buffs.choices(1, excluding: state.buffs).isEmpty {
+            if g == .insight && Buffs.choices(1, excluding: state.buffs, favored: Buffs.favored(by: state.hero)).isEmpty {
                 hud.toast("Nothing left to teach", small: true)
                 return
             }
@@ -580,7 +622,7 @@ extension GameScene {
                 state.maxEnergy += 40; state.energy += 40
                 hud.toast("Max Energy +40", color: UIColor(hex: 0x4fa8ff))
             case .insight:
-                if let b = Buffs.choices(1, excluding: state.buffs).first {
+                if let b = Buffs.choices(1, excluding: state.buffs, favored: Buffs.favored(by: state.hero)).first {
                     state.addBuff(b.id)
                     hud.toast("Blessing: \(b.name) - \(b.desc)", color: UIColor(hex: b.color))
                 }
@@ -596,6 +638,8 @@ extension GameScene {
             buildVisual(it)
         case .portal:
             enterPortal()
+        case .riftGate(let to):
+            stepThroughGate(it, to: to)
         case .shrine:
             guard state.hp > 2 else {
                 Audio.shared.play(.error)
@@ -603,7 +647,7 @@ extension GameScene {
                 return
             }
             var g = state.rng(6, state.buffs.count)
-            guard let b = Buffs.choices(1, excluding: state.buffs, using: &g).first else {
+            guard let b = Buffs.choices(1, excluding: state.buffs, favored: Buffs.favored(by: state.hero), using: &g).first else {
                 hud.toast("The altar is silent", small: true)
                 return
             }
@@ -627,7 +671,8 @@ extension GameScene {
             t.done = true
             state.trialsDone += 1
             state.gold += 25
-            hud.toast("Trial complete! +25 gold, +4 gems", color: UIColor(hex: 0x7ef0c0))
+            let gems = state.paysGems ? Int((4 * Heat.multiplier(state.heat)).rounded()) : 0
+            hud.toast("Trial complete! +25 gold" + (gems > 0 ? ", +\(gems) gems" : ""), color: UIColor(hex: 0x7ef0c0))
             Audio.shared.play(.chest)
         }
         state.trial = t
@@ -692,9 +737,10 @@ extension GameScene {
         if state.mode == .genesis { state.trial = Trial.random(depth: state.depth) }
         hud.banner(state.floorName, sub: state.biomeName)
         Audio.shared.play(.portal)
-        // the tutorial offers the first blessing itself, once the controls are learned.
-        // `after` waits out a pause menu opened in the meantime, so the blessing is never skipped.
-        if state.mode == .adventure && tutorialStep == nil {
+        // Adventure offers a blessing on floors 1 and 3 of each realm and after each boss (plus shrines),
+        // so every pick matters and the pool lasts the whole run. The tutorial offers the first one itself,
+        // once the controls are learned. `after` waits out a pause menu, so the blessing is never skipped.
+        if state.mode == .adventure && tutorialStep == nil && state.offersBlessingOnArrival {
             after(0.6) { [weak self] in self?.presentBuffChoice() }
         }
     }
@@ -720,7 +766,7 @@ extension GameScene {
     func presentBuffChoice() {
         guard modal == nil, !gameOver else { return }
         var g = state.rng(1, state.buffs.count)
-        let choices = Buffs.choices(3, excluding: state.buffs, using: &g)
+        let choices = Buffs.choices(3, excluding: state.buffs, favored: Buffs.favored(by: state.hero), using: &g)
         guard !choices.isEmpty else { return }
         showModal(BuffChoiceOverlay(size: size, choices: choices) { [weak self] b in
             guard let self else { return }
@@ -747,7 +793,7 @@ extension GameScene {
         let ranked = state.daily != nil && state.ranked
         showModal(ConfirmOverlay(size: size, title: "QUIT THIS RUN?",
                                  message: (ranked ? "Today's ranked attempt ends here, scoring \(state.score(victory: false))." : "Your run ends here.")
-                                    + " You keep the \(gems) gems earned so far.",
+                                    + (state.paysGems ? " You keep the \(gems) gems earned so far." : " Seed runs don't earn gems."),
                                  cancel: "KEEP PLAYING", confirm: "QUIT RUN", onCancel: { [weak self] in
             self?.dismissModal()
             self?.presentPause(sound: false)

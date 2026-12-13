@@ -57,10 +57,10 @@ final class BuffChoiceOverlay: Overlay {
         let cardW = Layout.snap(min(196, (safeWidth - gapX * (n - 1)) / n))
         // tall enough that the longest description clears the "Tap to choose" line
         let descH = choices.map { wrappedLabel($0.desc, size: 10, width: cardW - 24).height }.max() ?? 0
-        let cardH: CGFloat = min(max(164, Layout.snap(112 + descH)), Layout.snap(size.height - 150))
+        let cardH: CGFloat = min(max(184, Layout.snap(140 + descH)), Layout.snap(size.height - 150))
 
         let title = TextNode("Choose a Blessing", size: 22, color: UIColor(hex: 0xf2c94c))
-        let sub = TextNode("It lasts for the rest of this run", size: 10, color: UIStyle.textMid)
+        let sub = TextNode("It lasts all run. Hold two schools to unlock their combo.", size: 10, color: UIStyle.textMid)
         // vertically centre title + cards as one block
         let block = title.height + 8 + sub.height + 18 + cardH
         let top = Layout.snap(block / 2 + 8)
@@ -89,8 +89,12 @@ final class BuffChoiceOverlay: Overlay {
             let name = fittedText(b.name, size: 14, maxWidth: cardW - 20, color: UIColor(hex: lighten(b.color, 0.25)))
             name.position = CGPoint(x: 0, y: Layout.snap(cardH / 2 - 64))
             card.addChild(name)
+            let tag = fittedText(b.tag.uppercased(), size: 8, maxWidth: cardW - 16,
+                                 color: UIColor(hex: b.isCombo ? 0xf2c94c : b.school.color), minSize: 6)
+            tag.position = CGPoint(x: 0, y: Layout.snap(name.position.y - name.height / 2 - 4 - tag.height / 2))
+            card.addChild(tag)
             let desc = wrappedLabel(b.desc, size: 10, width: cardW - 24, color: UIStyle.textMid)
-            desc.position = CGPoint(x: 0, y: Layout.snap(name.position.y - name.height / 2 - 10))
+            desc.position = CGPoint(x: 0, y: Layout.snap(tag.position.y - tag.height / 2 - 8))
             card.addChild(desc)
             let hint = fittedText(Gamepad.shared.isConnected ? "Press A" : Gamepad.shared.prefersKeyboard ? "Press Space" : "Tap to choose", size: 8, maxWidth: cardW - 16,
                                   color: UIStyle.textDim, minSize: 6)

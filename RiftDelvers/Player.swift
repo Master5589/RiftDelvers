@@ -30,6 +30,8 @@ final class Player {
     var skillCDMax: TimeInterval = 1
     var aegis: TimeInterval = 0
     var frenzy: TimeInterval = 0
+    /// Adrenaline blessing: faster after a hit.
+    var adrenaline: TimeInterval = 0
     var dashTime: TimeInterval = 0
     var dashDir: CGPoint = .zero
     var critShots = 0

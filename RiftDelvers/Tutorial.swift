@@ -47,6 +47,11 @@ extension GameScene {
         case 4:
             hud.coach("Walk through a door to find foes")
             if encounter != nil || (currentRoom.map { $0.type != .start } ?? false) { nextTutorialStep() }
+        case 5:
+            // energy is the ammo: a new player who runs dry otherwise won't know why attacks stop
+            hud.coach("Attacks use energy (the blue bar). Foes drop orbs to refill it.")
+            tutorialClock += dt
+            if tutorialClock > 5 { nextTutorialStep() }
         default:
             hud.coach("Clear each room, then find the portal")
             tutorialClock += dt
@@ -55,6 +60,21 @@ extension GameScene {
                 tutorialStep = nil
             }
         }
+    }
+
+    /// Tips for things the first run reaches later than the tutorial: each shows once per install.
+    func showTip(_ key: String, _ text: String, target: HUD.CoachTarget? = nil) {
+        guard tutorialStep == nil, !Save.defaults.bool(forKey: "tip." + key) else { return }
+        Save.defaults.set(true, forKey: "tip." + key)
+        tip = (text, target, 5)
+    }
+
+    func updateTip(_ dt: TimeInterval) {
+        guard var t = tip else { return }
+        hud.coach(t.text, target: t.target)
+        t.time -= dt
+        tip = t.time > 0 ? t : nil
+        if tip == nil { hud.coach(nil) }
     }
 
     private func nextTutorialStep() {

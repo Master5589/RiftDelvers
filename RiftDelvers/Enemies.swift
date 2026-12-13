@@ -249,10 +249,10 @@ enum Enemies {
     /// Boss for a biome (each biome picks one of its bosses at random, 3 = Rift Core final boss).
     /// A biome with no bosses of its own yet borrows from Biome.base.
     /// Debug: RD_BOSS=<id> forces a specific boss.
-    static func boss(biome: Int) -> BossDef {
+    static func boss<G: RandomNumberGenerator>(biome: Int, using g: inout G) -> BossDef {
         if let id = ProcessInfo.processInfo.environment["RD_BOSS"], let b = bosses.first(where: { $0.id == id }) { return b }
-        if let b = bosses.filter({ $0.biome == biome }).randomElement() { return b }
-        return bosses.filter { $0.biome == Biome.base(biome) }.randomElement() ?? bosses[3]
+        if let b = bosses.filter({ $0.biome == biome }).randomElement(using: &g) { return b }
+        return bosses.filter { $0.biome == Biome.base(biome) }.randomElement(using: &g) ?? bosses[3]
     }
 
     /// Spawn pool for a biome; a def listed twice is twice as likely. Debug: RD_ENEMY=id1,id2 overrides it.

@@ -30,7 +30,7 @@ enum SystemUI {
     static func askSeed(note: String? = nil, _ play: @escaping (UInt64) -> Void) {
         guard let root else { return }
         let alert = UIAlertController(title: "Seed run",
-                                      message: note ?? "Everyone who enters the same code plays the same dungeon with the same hero. Leave it empty for a new code.",
+                                      message: note ?? "Everyone who enters the same code plays the same dungeon with the same hero. Seed runs are for practice and sharing: they don't earn gems. Leave it empty for a new code.",
                                       preferredStyle: .alert)
         alert.addTextField { f in
             f.placeholder = "6-letter code"

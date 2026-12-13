@@ -74,6 +74,8 @@ final class RunState {
     var weapons: [WeaponDef]
     var slot = 0
     var buffs: [BuffID] = []
+    /// Gold picked up toward the next Blood Money heal.
+    var bloodMoneyGold = 0
 
     // Genesis
     var mentorBuys = [0, 0, 0, 0]
@@ -104,6 +106,8 @@ final class RunState {
     }
     /// Normal runs post to the Adventure / Genesis boards; the daily posts only its ranked attempt.
     var countsOnLeaderboard: Bool { daily != nil ? ranked : seed == nil }
+    /// Floors 1 and 3 of each realm open with a blessing; the boss floor gives one after the boss.
+    var offersBlessingOnArrival: Bool { !isBossFloor && floor % 2 == 1 }
     var isFinalFloor: Bool { mode == .genesis ? stage == 3 : (stage == 2 && floor == 5) }
     var crit: Int { hero.crit + (has(.sharpshooter) ? 15 : 0) }
     var mentorUpgrades: Int { mentorBuys[0] + mentorBuys[1] + mentorBuys[2] }
@@ -137,7 +141,12 @@ final class RunState {
         return Int((Double(base) * Heat.multiplier(heat)).rounded())
     }
 
+    /// Seed-code runs pay no gems: they use the full weapon pool (seals don't apply) and a known
+    /// strong seed could be replayed to farm. The daily still pays, once its dungeon is new each day.
+    var paysGems: Bool { daily != nil || seed == nil }
+
     func gems(victory: Bool) -> Int {
+        guard paysGems else { return 0 }
         let base = kills / 4 + floorsCleared * 2 + bossesKilled * 10 + trialsDone * 4 + (victory ? (mode == .genesis ? 40 : 25) : 0)
         return Int((Double(base) * Heat.multiplier(heat)).rounded())
     }

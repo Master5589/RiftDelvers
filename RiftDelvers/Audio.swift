@@ -119,6 +119,10 @@ final class Audio: NSObject {
             guard let self else { return }
             // something else was asked for while the old track faded out
             guard self.musicTrack == track, self.musicAllowed else { self.musicLoaded = nil; self.refreshMusic(); return }
+            // the engine can stop during the fade (a call, a route change, iOS reclaiming audio): playing a node
+            // on a stopped engine throws, so restart it or wait for audioChanged to try again
+            if !self.engine.isRunning { try? self.engine.start() }
+            guard self.engine.isRunning else { self.musicLoaded = nil; return }
             self.musicNode.stop()
             self.musicNode.volume = 0
             self.musicNode.scheduleBuffer(buf, at: nil, options: .loops)

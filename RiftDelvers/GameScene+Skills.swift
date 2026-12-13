@@ -87,6 +87,20 @@ extension GameScene {
             heroGlowFlash(at: c, color: 0x5ae0ff, size: 120, duration: 0.35)
             p.showChronoDial()
         }
+        skillBlessings()
+    }
+
+    /// Firestarter and Cryo Core ride on every skill use.
+    private func skillBlessings() {
+        let p = player!
+        if state.has(.firestarter) {
+            for e in enemies where e.active && e.pos.dist(p.pos) < 170 { e.burn = 3 }
+            burst(at: p.pos, color: UIColor(hex: 0xff8a2a), count: 16, speed: 200)
+        }
+        if state.has(.cryoCore) {
+            for e in enemies where e.active && e.room === currentRoom { e.freeze = 2.5 }
+            burst(at: p.pos, color: UIColor(hex: 0x9ad0ff), count: 20, speed: 260)
+        }
     }
 
     func updateSentries(_ dt: TimeInterval) {

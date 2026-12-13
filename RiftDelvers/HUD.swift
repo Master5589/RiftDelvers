@@ -203,7 +203,7 @@ final class Minimap: SKNode {
     private func color(_ r: Room) -> UInt32 {
         switch r.type {
         case .start: return 0x6ee06e
-        case .combat: return r.cleared ? 0x8a86a0 : 0xe0dcf0
+        case .combat: return r.breach && !r.cleared ? 0xff5ad8 : (r.cleared ? 0x8a86a0 : 0xe0dcf0)
         case .treasure: return 0xf2c94c
         case .shop: return 0xffa53a
         case .shrine: return 0xe0384a
@@ -299,7 +299,7 @@ final class HUD: SKNode {
     private var bannerNode: SKNode?
     private var lastGold = -1
     private var lastTrial = ""
-    enum CoachTarget { case joystick, attack, skill }
+    enum CoachTarget { case joystick, attack, skill, swap }
     private var coachNode: SKNode?
     private var coachArgs: (String, CoachTarget?)?
 
@@ -419,6 +419,7 @@ final class HUD: SKNode {
             case .joystick: (p, r) = (joystick.home, 54)
             case .attack: (p, r) = (attackButton.position, attackButton.radius)
             case .skill: (p, r) = (skillButton.position, skillButton.radius)
+            case .swap: (p, r) = (swapButton.position, swapButton.radius)
             }
             let ring = pixelSprite(PixelArt.ring(radius: Int(r / K.px) + 4, thickness: 2, color: 0xf2c94c))
             ring.position = p

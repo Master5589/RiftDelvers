@@ -194,7 +194,7 @@ enum Weapons {
                     $0.shape = .tracer; $0.speed = 640 },
         WeaponDef("clay_sling", "Clay Sling", .gun, .claySling, r: 0, dmg: 5, en: 1, cd: 0.62, pal: wood)
             .with { $0.mech = .lob; $0.explosion = 40; $0.speed = 340; $0.color = 0xc0845a; $0.muzzleFlash = false },
-        WeaponDef("hunting_spear", "Hunting Spear", .gun, .huntingSpear, r: 0, dmg: 6, en: 0, cd: 0.45, pal: wood)
+        WeaponDef("hunting_spear", "Hunting Spear", .melee, .huntingSpear, r: 0, dmg: 6, en: 0, cd: 0.45, pal: wood)
             .with { $0.mech = .thrust; $0.range = 92; $0.knock = 90; $0.color = 0xe8e0c8; $0.muzzleFlash = false },
         WeaponDef("scrap_disc", "Scrap Disc", .gun, .scrapDisc, r: 0, dmg: 4, en: 1, cd: 0.5, pal: rust)
             .with { $0.mech = .disc; $0.bounce = 2; $0.speed = 420; $0.color = 0xd0a080; $0.muzzleFlash = false },
@@ -227,7 +227,7 @@ enum Weapons {
         WeaponDef("triplet_carbine", "Triplet Carbine", .gun, .tripletCarbine, r: 1, dmg: 3, en: 1, cd: 0.55, pal: jungle)
             .with { $0.mech = .burst; $0.burst = 3; $0.burstGap = 0.07; $0.speed = 720; $0.shape = .tracer; $0.color = 0xffe890
                     $0.inaccuracy = 0.03 },
-        WeaponDef("drovers_whip", "Drover's Whip", .gun, .droverWhip, r: 1, dmg: 5, en: 0, cd: 0.42, pal: bone)
+        WeaponDef("drovers_whip", "Drover's Whip", .melee, .droverWhip, r: 1, dmg: 5, en: 0, cd: 0.42, pal: bone)
             .with { $0.mech = .whip; $0.range = 122; $0.knock = 60; $0.color = 0xa05a3a; $0.muzzleFlash = false },
         WeaponDef("frag_lobber", "Frag Lobber", .gun, .fragLobber, r: 1, dmg: 6, en: 2, cd: 0.75, pal: jungle)
             .with { $0.mech = .lob; $0.explosion = 52; $0.fuse = 0.55; $0.speed = 360; $0.color = 0x9ad04a },
@@ -277,11 +277,11 @@ enum Weapons {
             .with { $0.mech = .orbit; $0.maxActive = 4; $0.color = 0x9affe8; $0.speed = 520; $0.muzzleFlash = false },
         WeaponDef("coil_pistol", "Coil Pistol", .gun, .coilPistol, r: 2, dmg: 3, en: 2, cd: 0.6, pal: copper)
             .with { $0.mech = .tesla; $0.speed = 220; $0.life = 1.6; $0.zone = 110; $0.count = 2; $0.color = 0x7ef0ff },
-        WeaponDef("grapple_chain", "Grapple Chain", .gun, .grappleChain, r: 2, dmg: 7, en: 0, cd: 0.55, pal: steel)
+        WeaponDef("grapple_chain", "Grapple Chain", .melee, .grappleChain, r: 2, dmg: 7, en: 0, cd: 0.55, pal: steel)
             .with { $0.mech = .whip; $0.range = 140; $0.knock = -220; $0.color = 0xb8c2d0; $0.muzzleFlash = false },
         WeaponDef("splinter_gun", "Splinter Gun", .gun, .splinterGun, r: 2, dmg: 5, en: 2, cd: 0.6, pal: obsidian)
             .with { $0.mech = .split; $0.splitCount = 6; $0.speed = 520; $0.color = 0xff6a8a; $0.bulletSize = 4; $0.shape = .shell },
-        WeaponDef("coral_pike", "Coral Pike", .gun, .coralPike, r: 2, dmg: 10, en: 0, cd: 0.42, pal: jade)
+        WeaponDef("coral_pike", "Coral Pike", .melee, .coralPike, r: 2, dmg: 10, en: 0, cd: 0.42, pal: jade)
             .with { $0.mech = .thrust; $0.range = 108; $0.knock = 120; $0.beamWidth = 22; $0.color = 0x8affd0; $0.muzzleFlash = false },
         WeaponDef("clockwork_repeater", "Clockwork Repeater", .gun, .clockworkRepeater, r: 2, dmg: 5, en: 1, cd: 0.65, pal: brass)
             .with { $0.mech = .burst; $0.burst = 3; $0.burstGap = 0.09; $0.speed = 720; $0.pierce = 1; $0.color = 0xe8e0c8
@@ -317,10 +317,10 @@ enum Weapons {
         WeaponDef("plague_censer", "Plague Censer", .gun, .plagueCenser, r: 3, dmg: 2, en: 3, cd: 0.9, pal: venom)
             .with { $0.mech = .lob; $0.zone = 58; $0.life = 4; $0.speed = 320; $0.color = 0x9aff5a; $0.effect = .poison
                     $0.effectChance = 1; $0.muzzleFlash = false },
-        WeaponDef("serpent_lash", "Serpent Lash", .gun, .serpentLash, r: 3, dmg: 8, en: 0, cd: 0.4, pal: venom)
+        WeaponDef("serpent_lash", "Serpent Lash", .melee, .serpentLash, r: 3, dmg: 8, en: 0, cd: 0.4, pal: venom)
             .with { $0.mech = .whip; $0.range = 132; $0.knock = 70; $0.effect = .poison; $0.effectChance = 0.6; $0.color = 0x7ad85a
                     $0.muzzleFlash = false },
-        WeaponDef("sunspear", "Sunspear", .gun, .sunspear, r: 3, dmg: 14, en: 0, cd: 0.42, pal: solar)
+        WeaponDef("sunspear", "Sunspear", .melee, .sunspear, r: 3, dmg: 14, en: 0, cd: 0.42, pal: solar)
             .with { $0.mech = .thrust; $0.range = 120; $0.knock = 110; $0.effect = .burn; $0.effectChance = 0.5; $0.wave = true
                     $0.color = 0xffd060; $0.muzzleFlash = false },
         WeaponDef("hailstorm_rifle", "Hailstorm Rifle", .gun, .hailRifle, r: 3, dmg: 5, en: 2, cd: 0.62, pal: storm)
@@ -328,7 +328,7 @@ enum Weapons {
                     $0.shape = .tracer; $0.color = 0xc8f0ff; $0.inaccuracy = 0.03 },
         WeaponDef("wind_glaive", "Wind Glaive", .gun, .windGlaive, r: 3, dmg: 9, en: 1, cd: 0.5, pal: jade)
             .with { $0.boomerang = true; $0.curve = 3.4; $0.speed = 440; $0.knock = 80; $0.inaccuracy = 0; $0.muzzleFlash = false },
-        WeaponDef("fencers_rapier", "Fencer's Rapier", .gun, .fencerRapier, r: 3, dmg: 7, en: 0, cd: 0.18, pal: gold)
+        WeaponDef("fencers_rapier", "Fencer's Rapier", .melee, .fencerRapier, r: 3, dmg: 7, en: 0, cd: 0.18, pal: gold)
             .with { $0.mech = .thrust; $0.range = 104; $0.crit = 25; $0.beamWidth = 7; $0.knock = 50; $0.color = 0xfff6c0
                     $0.muzzleFlash = false },
 
@@ -394,7 +394,7 @@ enum Weapons {
         WeaponDef("rift_ray", "Rift Ray", .laser, .riftRay, r: 5, dmg: 5, en: 1, cd: 0.1, pal: abyss)
             .with { $0.mech = .beam; $0.energyEvery = 2; $0.range = 700; $0.beamWidth = 14; $0.crit = 10; $0.color = 0xb05aff
                     $0.knock = 10 },
-        WeaponDef("aurora_lash", "Aurora Lash", .gun, .auroraLash, r: 5, dmg: 16, en: 0, cd: 0.36, pal: aurora)
+        WeaponDef("aurora_lash", "Aurora Lash", .melee, .auroraLash, r: 5, dmg: 16, en: 0, cd: 0.36, pal: aurora)
             .with { $0.mech = .whip; $0.range = 160; $0.knock = 90; $0.effect = .freeze; $0.effectChance = 0.3; $0.color = 0x9affe8
                     $0.wave = true; $0.muzzleFlash = false },
     ]

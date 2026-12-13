@@ -12,6 +12,8 @@ extension GameScene {
                 noEnergyCooldown = 0.8
                 Audio.shared.play(.error)
                 hud.toast("Out of energy!", color: UIColor(hex: 0x4fa8ff), small: true)
+                showTip("energy", state.weapons.count > 1 ? "Out of energy: grab blue orbs from foes, or swap to a weapon that costs none."
+                        : "Out of energy: grab the blue orbs foes drop to refill it.", target: state.weapons.count > 1 ? .swap : nil)
             }
             return false
         }
@@ -43,6 +45,8 @@ extension GameScene {
     func scaledDamage(_ d: Int) -> Int {
         var x = Double(d)
         if state.has(.powerShot) { x *= 1.2 }
+        x *= state.dailyRule.damageBoost
+        if state.has(.bloodPact) && state.hp * 2 <= state.maxHP { x *= 1.3 }
         if player.frenzy > 0 { x *= 1.3 }
         return max(1, Int(x.rounded()))
     }
@@ -60,6 +64,7 @@ extension GameScene {
         if w.effect != .none && chance(w.effectChance) { return w.effect }
         if state.has(.burnRounds) && chance(0.2) { return .burn }
         if state.has(.frostRounds) && chance(0.2) { return .freeze }
+        if state.has(.thermalShock) && chance(0.3) { return chance(0.5) ? .burn : .freeze }
         return .none
     }
 
@@ -594,6 +599,7 @@ extension GameScene {
 
     func damageEnemy(_ e: Enemy, _ dmg: Int, crit: Bool, effect: StatusEffect = .none, dir: CGPoint = .zero, knock: CGFloat = 0) {
         guard e.active else { return }
+        let dmg = blessedDamage(e, dmg)
         e.hp -= dmg
         e.flash = 0.07
         enemyWasHit(e, dmg, crit: crit, dir: dir)
@@ -609,6 +615,15 @@ extension GameScene {
             Audio.shared.play(.hit, volume: 0.5)
         }
         if e.hp <= 0 { killEnemy(e) }
+    }
+
+    /// Blessings that hit harder depending on the foe's state.
+    private func blessedDamage(_ e: Enemy, _ dmg: Int) -> Int {
+        var x = Double(dmg)
+        if e.burn > 0 && state.has(.kindling) { x *= 1.3 }
+        if e.freeze > 0 && state.has(.shatter) { x *= 1.3 }
+        if e.burn > 0 && e.freeze > 0 && state.has(.thermalShock) { x *= 2 }
+        return max(dmg, Int(x.rounded()))
     }
 
     func hurtPlayer(_ amount: Int) {
@@ -629,6 +644,11 @@ extension GameScene {
         Haptics.hit()
         Audio.shared.play(.hurt)
         hud.flashDamage(armorOnly: dmg == 0)
+        if state.has(.coldSnap) {
+            for e in enemies where e.active && e.pos.dist(p.pos) < 150 { e.freeze = 2.2 }
+            burst(at: p.pos, color: UIColor(hex: 0x7ad8ff), count: 14, speed: 180)
+        }
+        if state.has(.adrenaline) { p.adrenaline = 3 }
         playerWasHurt(amount, toHP: dmg)
         if state.hp <= 0 {
             state.hp = 0
