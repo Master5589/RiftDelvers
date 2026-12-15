@@ -13,11 +13,14 @@ enum Biome {
     static let names = ["Mossy Crypt", "Frost Hollow", "Ember Forge", "Rift Core",
                         "Sunken Grotto", "Sunscorch Ruins", "Storm Spire"]
 
-    /// Biomes that can host each realm tier (stage 0, 1, 2, 3). The grotto, ruins and spire are left out
-    /// until they have their own tiles and monsters: for now they borrow the base realm's (see Biome.base),
-    /// so a "Sunscorch Ruins" banner would open onto ice and frost slimes. Add each back to its tier when
-    /// it's ready.
-    static let tiers: [[Int]] = [[crypt], [frost], [forge], [rift]]
+    /// Biomes that can host each realm tier (stage 0, 1, 2, 3). The ruins and spire are left out until
+    /// they have their own tiles and monsters (the grotto has its own now): for now they borrow the base
+    /// realm's (see Biome.base), so a "Sunscorch Ruins" banner would open onto ice and frost slimes.
+    /// Add each back to its tier when it's ready.
+    static let tiers: [[Int]] = [[crypt, grotto], [frost], [forge], [rift]]
+
+    /// Which biome's tiles to draw: its own once it has them (the grotto), otherwise its base biome's.
+    static func art(_ b: Int) -> Int { b == grotto ? grotto : base(b) }
 
     /// The original biome (0...3) a newer biome falls back to in any table that has no entry for it yet.
     static func base(_ b: Int) -> Int { b >= 0 && b < 4 ? b : [crypt, frost, forge][max(0, b - 4) % 3] }

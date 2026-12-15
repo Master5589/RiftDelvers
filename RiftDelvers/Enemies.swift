@@ -120,7 +120,19 @@ struct BossDef {
 enum Enemies {
     typealias A = EnemyArt
 
-    static let all: [EnemyDef] = crypt + frost + forge + rift
+    static let all: [EnemyDef] = crypt + frost + forge + rift + grotto
+
+    // MARK: Biome 4 - Sunken Grotto
+    static let grotto: [EnemyDef] = [
+        EnemyDef("tide_crab", "Tide Crab", A.tideCrab, A.tideCrabPal, hp: 16, speed: 70, .charger, .none, every: 2.2)
+            .with { $0.art2 = A.tideCrab2; $0.radius = 13; $0.animRate = 0.18 },
+        EnemyDef("lantern_eel", "Lantern Eel", A.lanternEel, A.lanternEelPal, hp: 13, speed: 62, .ranged, .curve(3), every: 2.2)
+            .with { $0.art2 = A.lanternEel2; $0.bulletColor = 0x5affd8; $0.bulletSpeed = 135; $0.hover = true; $0.animRate = 0.35 },
+        EnemyDef("bubble_puffer", "Bubble Puffer", A.bubblePuffer, A.bubblePufferPal, hp: 20, speed: 0, .stationary, .ring(10), every: 2.6)
+            .with { $0.art2 = A.bubblePuffer2; $0.bulletColor = 0xb0f0ff; $0.bulletSpeed = 110; $0.radius = 13; $0.animRate = 0.6 },
+        EnemyDef("reef_squid", "Reef Squid", A.reefSquid, A.reefSquidPal, hp: 15, speed: 50, .lobber, .lob(1), every: 2.5)
+            .with { $0.art2 = A.reefSquid2; $0.bulletColor = 0x6a2a80; $0.lobPuddle = true; $0.animRate = 0.3 },
+    ]
 
     // MARK: Biome 0 - Mossy Crypt
     static let crypt: [EnemyDef] = [
@@ -262,7 +274,9 @@ enum Enemies {
             if !list.isEmpty { return list.map(get) }
         }
         switch biome {
-        case Biome.grotto, Biome.ruins, Biome.spire: return pool(biome: Biome.base(biome))   // until they have their own monsters
+        case Biome.grotto: return ["tide_crab", "tide_crab", "lantern_eel", "lantern_eel", "bubble_puffer", "reef_squid", "reef_squid",
+                                   "cave_bat", "mourning_shade", "tomb_grub"].map(get)
+        case Biome.ruins, Biome.spire: return pool(biome: Biome.base(biome))   // until they have their own monsters
         case 0: return ["moss_slime", "moss_slime", "bog_goblin", "bog_goblin", "spore_shroom", "cave_bat", "cave_bat", "goblin_shaman",
                         "mire_spitter", "tomb_grub", "mourning_shade", "hungry_urn", "barrow_guard", "sporemother", "bloat_tick"].map(get)
         case 1: return ["frost_slime", "frost_slime", "snow_goblin", "snow_goblin", "ice_wisp", "glacial_turret", "yeti", "rime_hound",
@@ -298,5 +312,8 @@ enum Enemies {
         BossDef(id: "crucible", name: "Old Crucible", title: "Belly of the Forge", art: [A.crucible, A.crucible2],
                 palette: A.cruciblePal, hp: 900, speed: 48, moves: [.slagLob, .bellows, .emberRain, .summon], phase2Moves: [.moltenPour],
                 minions: ["magma_slime", "sapper_bot"], bulletColor: 0xff7a2a, scale: 1.6, biome: 2, animRate: 0.35),
+        BossDef(id: "leviathan", name: "Coral Leviathan", title: "Maw of the Grotto", art: [A.leviathan, A.leviathan2],
+                palette: A.leviathanPal, hp: 540, speed: 50, moves: [.gapRing, .spiral, .aimedVolley, .charge, .summon], phase2Moves: [.homingShards],
+                minions: ["tide_crab", "bubble_puffer"], bulletColor: 0x5affd8, scale: 1.65, biome: Biome.grotto, hover: true, animRate: 0.45),
     ]
 }

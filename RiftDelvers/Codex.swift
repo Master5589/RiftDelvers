@@ -7,7 +7,7 @@ enum Codex {
     static let sealedRarity = 4
 
     /// 60 for a Legendary, 120 for a Mythic: 2,100 for all 25, so a few good runs unseal a favourite.
-    /// (Spending is worked out from what's unsealed, so lowering prices refunds the difference.)
+    /// Changing these later is safe: Save.paid keeps what each player actually paid.
     static func price(_ w: WeaponDef) -> Int { w.rarity >= 5 ? 120 : 60 }
 
     static func isSealed(_ w: WeaponDef) -> Bool { w.rarity >= sealedRarity && !Save.unsealed.contains(w.id) }
@@ -26,6 +26,7 @@ enum Codex {
     @discardableResult
     static func unseal(_ w: WeaponDef) -> Bool {
         guard isSealed(w), Save.gems >= price(w) else { return false }
+        Save.recordPurchase("weapon." + w.id, price: price(w))
         var u = Save.unsealed
         u.insert(w.id)
         Save.unsealed = u

@@ -589,11 +589,12 @@ extension PixelArt {
             ["a": 0x3a8cff, "A": 0x8fe8ff, "h": 0xffffff, "k": 0x10202a],
             ["a": 0xd8302a, "A": 0xff8a2a, "h": 0xffe066, "k": 0x2a0a06],
             ["a": 0x8a3aff, "A": 0xd08aff, "h": 0xffffff, "k": 0x140a24],
+            ["a": 0x1f9a8a, "A": 0x5affd8, "h": 0xe0fff8, "k": 0x0a2422],   // grotto: glowing algae lamps
         ]
         let rows = frame == 0
             ? ["..a..", "..a..", ".aAa.", ".aAa.", "aAhAa", "aAhAa", ".ahA."]
             : ["...a.", "..a..", ".aAa.", "aAAa.", "aAhAa", "aAhAa", ".Aha."]
-        return texture("flame2_\(biome)_\(frame)", rows, pals[min(Biome.base(biome), pals.count - 1)])
+        return texture("flame2_\(biome)_\(frame)", rows, pals[Biome.art(biome) == Biome.grotto ? 4 : min(Biome.base(biome), 3)])
     }
 
     static var bracket: SKTexture {

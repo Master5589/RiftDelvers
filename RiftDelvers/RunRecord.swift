@@ -12,10 +12,12 @@ enum RunRecord {
     /// undo it), pays the gems, updates stats and posts the score.
     static func finish(_ s: RunState, victory: Bool) -> RunResult {
         RunSave.clear()
+        let posts = s.countsOnLeaderboard   // before Save.runs changes (rookie runs don't post)
         let gems = s.gems(victory: victory)
         let score = s.score(victory: victory)
         Save.gemsEarned += gems
         Save.runs += 1
+        Save.lastRun = victory ? "won" : "\(s.floorName) \(s.biomeName)"
         Save.totalKills += s.kills
         Save.totalTrials += s.trialsDone
         Save.bestDepth = max(Save.bestDepth, s.depth + (victory ? 1 : 0))
@@ -29,7 +31,7 @@ enum RunRecord {
                 if day == Daily.today { GameCenter.submit(score, to: [GameCenter.daily]) }
                 Daily.recordRanked(day: day, score: score)
             }
-        } else if s.countsOnLeaderboard {
+        } else if posts {
             GameCenter.submit(score, to: [s.mode == .genesis ? GameCenter.genesis : GameCenter.adventure])
         }
         let new = Achievement.check(run: s, victory: victory)

@@ -19,9 +19,22 @@ enum Save {
     /// What the player can spend: everything earned minus the price of everything owned.
     static var gems: Int { gemsEarned - gemsSpent }
     static var gemsEarned: Int { get { counter("gemsBy") } set { setCounter("gemsBy", newValue) } }
+    /// What everything owned cost when it was bought (`paid`), so a later price change neither refunds
+    /// nor charges anyone. Things bought before prices were recorded count at today's price.
     static var gemsSpent: Int {
-        HeroDef.all.filter { unlocked.contains($0.id) }.reduce(0) { $0 + $1.cost }
-            + Weapons.all.filter { unsealed.contains($0.id) }.reduce(0) { $0 + Codex.price($1) }
+        let p = paid
+        return HeroDef.all.filter { unlocked.contains($0.id) }.reduce(0) { $0 + (p["hero." + $1.id] ?? $1.cost) }
+            + Weapons.all.filter { unsealed.contains($0.id) }.reduce(0) { $0 + (p["weapon." + $1.id] ?? Codex.price($1)) }
+    }
+    /// Price paid per purchase ("hero.<id>", "weapon.<id>").
+    static var paid: [String: Int] {
+        get { (defaults.dictionary(forKey: "paid") ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue } }
+        set { put("paid", newValue) }
+    }
+    static func recordPurchase(_ key: String, price: Int) {
+        var p = paid
+        p[key] = price
+        paid = p
     }
     static var unlocked: Set<String> {
         get { Set(defaults.stringArray(forKey: "unlocked") ?? ["warden", "ranger"]) }
@@ -32,6 +45,8 @@ enum Save {
     static var genesisVictories: Int { get { counter("gwinsBy") } set { setCounter("gwinsBy", newValue) } }
     static var totalKills: Int { get { counter("killsBy") } set { setCounter("killsBy", newValue) } }
     static var totalTrials: Int { get { counter("trialsBy") } set { setCounter("trialsBy", newValue) } }
+    /// Breaches sealed (the Mentor and Merchant remark on it).
+    static var breachesSealed: Int { get { counter("breachesBy") } set { setCounter("breachesBy", newValue) } }
     static var bestDepth: Int { get { int("best") } set { put("best", newValue) } }
     static var tutorialDone: Bool { get { defaults.bool(forKey: "tutorial") } set { put("tutorial", newValue) } }
     /// The ranked daily attempt's score, and its day (yyyymmdd).
@@ -57,6 +72,8 @@ enum Save {
     static var musicOn: Bool { get { defaults.object(forKey: "music") as? Bool ?? true } set { defaults.set(newValue, forKey: "music") } }
     /// The Heat chosen for normal runs.
     static var heat: Int { get { int("heat") } set { defaults.set(newValue, forKey: "heat") } }
+    /// How this device's last run ended: "won", or the floor and realm it fell on ("2-3 Frost Hollow").
+    static var lastRun: String { get { defaults.string(forKey: "lastRun") ?? "" } set { defaults.set(newValue, forKey: "lastRun") } }
 
     // MARK: Storage
 
@@ -90,7 +107,8 @@ enum Save {
     }
 
     enum Merge: Equatable {
-        /// perDevice: [device: count] dictionaries, combined entry by entry (each entry only grows).
+        /// perDevice: [key: number] dictionaries (per-device counts, prices paid), combined entry by entry
+        /// keeping the larger value.
         case max, union, any, perDevice
         /// The value from whichever side has the later day in `dayKey` (the larger value on a tie).
         case followsDay(String)
@@ -98,7 +116,7 @@ enum Save {
 
     static let synced: [String: Merge] = [
         "gemsBy": .perDevice, "runsBy": .perDevice, "winsBy": .perDevice, "gwinsBy": .perDevice,
-        "killsBy": .perDevice, "trialsBy": .perDevice,
+        "killsBy": .perDevice, "trialsBy": .perDevice, "paid": .perDevice, "breachesBy": .perDevice,
         "best": .max, "heatMax": .max, "rankedDay": .max,
         "unlocked": .union, "unsealed": .union, "discovered": .union, "achievements": .union,
         "tutorial": .any,

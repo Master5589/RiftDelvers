@@ -23,8 +23,8 @@ final class Room {
     var visited = false
     var wavesLeft = 0
     var tookDamage = false
-    /// Torn open by a rift shift (RiftShift.swift): a cleared room that fills with rift foes again.
-    var breach = false
+    /// Torn open by a rift shift (RiftShift.swift): the room fills with foes again; nil when it isn't a breach.
+    var breach: BreachKind?
 
     init(id: Int, gx: Int, gy: Int, type: RoomType) {
         self.id = id; self.gx = gx; self.gy = gy; self.type = type

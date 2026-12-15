@@ -600,6 +600,7 @@ extension GameScene {
     func damageEnemy(_ e: Enemy, _ dmg: Int, crit: Bool, effect: StatusEffect = .none, dir: CGPoint = .zero, knock: CGFloat = 0) {
         guard e.active else { return }
         let dmg = blessedDamage(e, dmg)
+        if e.freeze > 0 && state.has(.blizzard) && chance(0.2) { flingShard(from: e, damage: max(1, dmg / 2)) }
         e.hp -= dmg
         e.flash = 0.07
         enemyWasHit(e, dmg, crit: crit, dir: dir)
@@ -615,6 +616,15 @@ extension GameScene {
             Audio.shared.play(.hit, volume: 0.5)
         }
         if e.hp <= 0 { killEnemy(e) }
+    }
+
+    /// Blizzard: a shard of ice from a chilled foe to the nearest other foe.
+    private func flingShard(from e: Enemy, damage: Int) {
+        guard let t = enemies.filter({ $0.active && $0 !== e }).min(by: { $0.pos.dist(e.pos) < $1.pos.dist(e.pos) }),
+              t.pos.dist(e.pos) < 260 else { return }
+        let a = (t.pos - e.pos).angle
+        let b = makeBullet(at: e.pos + .polar(a, e.radius + 8), angle: a, speed: 520, damage: damage, friendly: true, color: 0xc0f0ff, size: 3)
+        b.effect = .freeze
     }
 
     /// Blessings that hit harder depending on the foe's state.

@@ -38,7 +38,7 @@ struct RiftDelversTests {
     }
 
     @Test func checkpointKeepsDailySeedAndHeat() throws {
-        let s = Daily.newRun(day: 20261211, ranked: true)
+        let s = Daily.newRun(day: 20261211)
         s.stage = 1; s.floor = 3; s.hp = 5; s.gold = 40
         RunSave.store(s)
 
@@ -69,7 +69,7 @@ struct RiftDelversTests {
     }
 
     @Test func checkpointsFromBeforeSeedsAndHeatStillLoad() throws {
-        let s = Daily.newRun(day: 20261209, ranked: true)
+        let s = Daily.newRun(day: 20261209)
         RunSave.store(s)
         // strip the fields this update added, as an older save would lack them
         let data = try #require(Save.defaults.data(forKey: "run"))
@@ -116,7 +116,7 @@ struct RiftDelversTests {
     }
 
     @Test func dailySeedIsTheDate() {
-        #expect(Daily.newRun(day: 20261211, ranked: false).seed == 20261211)
+        #expect(Daily.newRun(day: 20261211).seed == 20261211)
     }
 
     @Test func seedCodesRoundTrip() {
@@ -131,13 +131,14 @@ struct RiftDelversTests {
         #expect(SeedCode.parse("ABCDEU") == nil)
     }
 
-    @Test func theDailyHasOneRankedAttemptAndUnlimitedPractice() {
-        let warmUp = Daily.newRun(day: 20261210, ranked: false)
-        #expect(!warmUp.ranked)                    // practice first doesn't use up the attempt
-        let ranked = Daily.newRun(day: 20261210, ranked: true)
-        let practice = Daily.newRun(day: 20261210, ranked: true)
-        #expect(ranked.ranked)
-        #expect(!practice.ranked)                  // asking again the same day gets practice
+    @Test func theDailyIsRankedFirstThenPractice() {
+        let ranked = Daily.newRun(day: 20261210)
+        let practice = Daily.newRun(day: 20261210)
+        #expect(ranked.ranked)                     // the first run of the day, played blind
+        #expect(!practice.ranked)                  // after it, practice
+        for s in [ranked, practice] { s.kills = 40; s.floorsCleared = 6 }
+        #expect(ranked.gems(victory: false) > 0)
+        #expect(practice.gems(victory: false) == 0)   // practice can't be farmed for gems
 
         practice.floorsCleared = 9
         _ = RunRecord.finish(practice, victory: false)
@@ -170,19 +171,39 @@ struct RiftDelversTests {
         #expect(text.contains("score 1234"))
     }
 
-    @Test func eachDayHasOneRule() {
+    @Test func dailyRulesDontRepeatWithinACycle() {
+        // nine-day cycles counted from 1970: Jan 4 2026 is day 20457, a multiple of 9, so it starts one
+        let cycle = (4...12).map { DailyRule.forDay(20260100 + $0) }
+        #expect(Set(cycle) == Set(DailyRule.allCases))   // every rule once, plain day included
         for day in [20261210, 20261211, 20270101] {
-            #expect(DailyRule.forDay(day) != .none)
             #expect(DailyRule.forDay(day) == DailyRule.forDay(day))
-            #expect(Daily.newRun(day: day, ranked: false).dailyRule == DailyRule.forDay(day))
+            #expect(Daily.newRun(day: day).dailyRule == DailyRule.forDay(day))
         }
         #expect(newRun().dailyRule == .none)
-        #expect(Set((20260101..<20260131).map(DailyRule.forDay)).count > 2)
+    }
+
+    @Test func rookieRunsPayGemsButDontPostScores() {
+        let s = newRun()
+        #expect(s.isRookie && !s.countsOnLeaderboard)
+        s.kills = 40
+        #expect(s.gems(victory: false) > 0)
+        for _ in 0..<3 { _ = RunRecord.finish(newRun(), victory: false) }
+        #expect(!newRun().isRookie && newRun().countsOnLeaderboard)   // from the fourth run on
+    }
+
+    @Test func pricesPaidStayPaidWhenPricesChange() throws {
+        Save.gemsEarned = 500
+        let w = try #require(Weapons.all.first { $0.rarity == 4 })
+        #expect(Codex.unseal(w))
+        Save.paid = ["weapon." + w.id: 999]          // as if the price had since changed
+        #expect(Save.gemsSpent == 999)
+        Save.paid = [:]                              // bought before prices were recorded: today's price
+        #expect(Save.gemsSpent == Codex.price(w))
     }
 
     @Test func seedRunsPayNoGems() {
         let seeded = Daily.seededRun(seed: 77, hero: HeroDef.get("warden"))
-        let daily = Daily.newRun(day: 20261212, ranked: false)
+        let daily = Daily.newRun(day: 20261212)
         for s in [seeded, daily] { s.kills = 40; s.floorsCleared = 6; s.bossesKilled = 1 }
         #expect(seeded.gems(victory: true) == 0)
         #expect(daily.gems(victory: true) > 0)
@@ -192,18 +213,30 @@ struct RiftDelversTests {
 
     // MARK: - Blessings
 
-    @Test func combosNeedTwoSchools() {
+    @Test func combosNeedTwoFromEachSchool() {
         var g = SeededRNG(seed: 1)
         for _ in 0..<200 {
             #expect(Buffs.choices(3, excluding: [], using: &g).allSatisfy { !$0.isCombo })
-            #expect(Buffs.choices(3, excluding: [.burnRounds, .powerShot], using: &g).allSatisfy { !$0.isCombo })   // one school
+            #expect(Buffs.choices(3, excluding: [.burnRounds, .frostRounds], using: &g).allSatisfy { !$0.isCombo })   // one each isn't enough
         }
-        #expect(Buffs.combosOpen([.burnRounds, .frostRounds]).map(\.id) == [.thermalShock])
-        let offer = Buffs.choices(3, excluding: [.burnRounds, .frostRounds], using: &g)
+        let built: [BuffID] = [.burnRounds, .kindling, .frostRounds, .shatter]   // two Fire, two Frost
+        #expect(Buffs.combosOpen(built).map(\.id) == [.thermalShock])
+        let offer = Buffs.choices(3, excluding: built, using: &g)
         #expect(offer.count == 3)
         #expect(offer.contains { $0.id == .thermalShock })   // an open combo is always on offer
         #expect(Set(offer.map(\.id)).count == 3)
-        #expect(Buffs.combosOpen([.burnRounds, .frostRounds, .thermalShock]).isEmpty)
+        #expect(Buffs.combosOpen(built + [.thermalShock]).isEmpty)
+        // every pair of schools has exactly one combo
+        let pairs = Buffs.all.compactMap { b in b.comboWith.map { Set([b.school, $0]) } }
+        #expect(pairs.count == 10 && Set(pairs).count == 10)
+    }
+
+    @Test func theBlessingScreenSaysWhatTheNextComboNeeds() {
+        #expect(Buffs.comboHint([]) == nil)
+        let hint = Buffs.comboHint([.burnRounds, .kindling, .frostRounds])
+        #expect(hint?.contains("1 more") == true && hint?.hasSuffix("blessing") == true)
+        #expect(Buffs.opens(Buffs.get(.shatter), owned: [.burnRounds, .kindling, .frostRounds])?.id == .thermalShock)
+        #expect(Buffs.opens(Buffs.get(.swiftness), owned: [.burnRounds, .kindling, .frostRounds]) == nil)
     }
 
     @Test func blessingsComeEveryOtherFloor() {

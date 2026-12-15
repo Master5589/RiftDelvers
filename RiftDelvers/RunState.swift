@@ -105,7 +105,7 @@ final class RunState {
         return heat > 0 ? "\(name) · Heat \(heat)" : name
     }
     /// Normal runs post to the Adventure / Genesis boards; the daily posts only its ranked attempt.
-    var countsOnLeaderboard: Bool { daily != nil ? ranked : seed == nil }
+    var countsOnLeaderboard: Bool { daily != nil ? ranked : seed == nil && !isRookie }
     /// Floors 1 and 3 of each realm open with a blessing; the boss floor gives one after the boss.
     var offersBlessingOnArrival: Bool { !isBossFloor && floor % 2 == 1 }
     var isFinalFloor: Bool { mode == .genesis ? stage == 3 : (stage == 2 && floor == 5) }
@@ -141,9 +141,9 @@ final class RunState {
         return Int((Double(base) * Heat.multiplier(heat)).rounded())
     }
 
-    /// Seed-code runs pay no gems: they use the full weapon pool (seals don't apply) and a known
-    /// strong seed could be replayed to farm. The daily still pays, once its dungeon is new each day.
-    var paysGems: Bool { daily != nil || seed == nil }
+    /// Seeded runs use the full weapon pool (seals don't apply) and can be replayed on a known map, so
+    /// only the daily's one ranked attempt pays: not seed codes, not daily practice.
+    var paysGems: Bool { daily != nil ? ranked : seed == nil }
 
     func gems(victory: Bool) -> Int {
         guard paysGems else { return 0 }

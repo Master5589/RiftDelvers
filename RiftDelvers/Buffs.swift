@@ -8,10 +8,11 @@ enum BuffID: String, CaseIterable {
     case kindling, firestarter, shatter, coldSnap, bloodPact, transfusion, feast, overclock
     // combos: offered only once the run holds a blessing from each of their two schools
     case thermalShock, wildfire, cryoCore, adrenaline, bloodMoney
+    case cauterize, emberEngine, blizzard, coldBlood, dynamo
 }
 
-/// Blessings come in five schools. Holding one from each of two schools unlocks that pair's combo,
-/// so a run rewards building around a pairing instead of grabbing whatever is strongest.
+/// Blessings come in five schools. Holding two from each of two schools unlocks that pair's combo (every
+/// pair has one), so a run rewards building toward a pairing instead of grabbing whatever is strongest.
 enum School: Int, CaseIterable {
     case fire, frost, storm, blood, clockwork
 
@@ -80,6 +81,16 @@ enum Buffs {
                 color: 0xff6a8a, school: .blood, comboWith: .storm),
         BuffDef(id: .bloodMoney, name: "Blood Money", desc: "Every 20 gold you pick up heals 1 HP.",
                 color: 0xe0a040, school: .blood, comboWith: .clockwork),
+        BuffDef(id: .cauterize, name: "Cauterize", desc: "Slaying a burning foe has a 15% chance to heal 1 HP.",
+                color: 0xff6a4a, school: .fire, comboWith: .blood),
+        BuffDef(id: .emberEngine, name: "Ember Engine", desc: "Slaying a burning foe takes 1s off your skill cooldown.",
+                color: 0xffb060, school: .fire, comboWith: .clockwork),
+        BuffDef(id: .blizzard, name: "Blizzard", desc: "Hitting a chilled foe may fling a shard of ice at another foe.",
+                color: 0xc0f0ff, school: .frost, comboWith: .storm),
+        BuffDef(id: .coldBlood, name: "Cold Blood", desc: "At half HP or less, foes near you are chilled.",
+                color: 0x9ab0ff, school: .frost, comboWith: .blood),
+        BuffDef(id: .dynamo, name: "Dynamo", desc: "Every kill restores 3 energy and speeds up your skill.",
+                color: 0xffe08a, school: .storm, comboWith: .clockwork),
     ]
 
     static func get(_ id: BuffID) -> BuffDef { all.first { $0.id == id }! }
@@ -89,13 +100,47 @@ enum Buffs {
         ["warden": .frost, "ranger": .storm, "pyro": .fire, "tinker": .clockwork, "brute": .blood, "phantom": .blood][hero.id]
     }
 
-    /// Combos the run qualifies for: it holds a blessing from each of the combo's two schools.
-    static func combosOpen(_ owned: [BuffID]) -> [BuffDef] {
-        let schools = Set(owned.map { get($0) }.filter { !$0.isCombo }.map(\.school))
-        return all.filter { b in
-            guard let other = b.comboWith else { return false }
-            return !owned.contains(b.id) && schools.contains(b.school) && schools.contains(other)
+    /// Blessings from each school needed before that school's combos open.
+    static let comboNeed = 2
+
+    private static func schoolCounts(_ owned: [BuffID]) -> [School: Int] {
+        owned.map { get($0) }.filter { !$0.isCombo }.reduce(into: [:]) { $0[$1.school, default: 0] += 1 }
+    }
+
+    /// How many more blessings each school of `combo` needs (empty when it's open).
+    static func missing(_ combo: BuffDef, owned: [BuffID]) -> [(School, Int)] {
+        guard let other = combo.comboWith else { return [] }
+        let c = schoolCounts(owned)
+        return [combo.school, other].compactMap { s in
+            let n = comboNeed - c[s, default: 0]
+            return n > 0 ? (s, n) : nil
         }
+    }
+
+    /// Combos the run qualifies for: it holds two blessings from each of the combo's schools.
+    static func combosOpen(_ owned: [BuffID]) -> [BuffDef] {
+        all.filter { $0.isCombo && !owned.contains($0.id) && missing($0, owned: owned).isEmpty }
+    }
+
+    /// The combo the run is closest to (for the hint on the blessing screen), e.g. "Thermal Shock needs
+    /// 1 more Fire blessing". Nil before any school has a blessing, or when every combo is owned or open.
+    static func comboHint(_ owned: [BuffID]) -> String? {
+        let started = Set(owned.map { get($0) }.filter { !$0.isCombo }.map(\.school))
+        let near = all.filter { b in
+            guard let other = b.comboWith, !owned.contains(b.id) else { return false }
+            return started.contains(b.school) || started.contains(other)
+        }.map { ($0, missing($0, owned: owned)) }.filter { !$0.1.isEmpty }
+        guard let (combo, need) = near.min(by: { $0.1.reduce(0) { $0 + $1.1 } < $1.1.reduce(0) { $0 + $1.1 } }) else { return nil }
+        let parts = need.map { "\($0.1) more \($0.0.name)" }
+        let total = need.reduce(0) { $0 + $1.1 }
+        return "\(combo.name) needs " + parts.joined(separator: " and ") + (total == 1 ? " blessing" : " blessings")
+    }
+
+    /// The combo that picking `b` would open, if any.
+    static func opens(_ b: BuffDef, owned: [BuffID]) -> BuffDef? {
+        guard !b.isCombo else { return nil }
+        let before = Set(combosOpen(owned).map(\.id))
+        return combosOpen(owned + [b.id]).first { !before.contains($0.id) }
     }
 
     static func choices(_ n: Int, excluding owned: [BuffID], favored: School? = nil) -> [BuffDef] {

@@ -20,11 +20,11 @@ final class DailyScene: MenuBase {
 
         let ranked: String
         if Daily.rankedAttemptLeft {
-            ranked = "1 attempt left. It counts the moment it starts."
+            ranked = "1 attempt. It counts the moment it starts; practice opens after."
         } else if Save.dailyDay == day {
-            ranked = "Used: scored \(Save.dailyBest). Practice runs don't count."
+            ranked = "Used: scored \(Save.dailyBest). Practice doesn't count or pay gems."
         } else {
-            ranked = "Used. Practice runs don't count."
+            ranked = "Used. Practice doesn't count or pay gems."
         }
         let streak = Daily.currentStreak
         let realms = Daily.seededRun(seed: UInt64(day), hero: hero).biomePlan.prefix(3).map(Biome.name).joined(separator: " > ")
@@ -83,19 +83,16 @@ final class DailyScene: MenuBase {
             guard let self else { return }
             self.goTo(MenuScene(size: self.size))
         }
-        _ = button("PRACTICE", at: CGPoint(x: canRank ? 0 : bx, y: by), size: CGSize(width: bw, height: btnH), color: 0x3d5fb8) { [weak self] in
-            self?.start(ranked: false)
-        }
-        if canRank {
-            _ = button("RANKED RUN", at: CGPoint(x: bx, y: by), size: CGSize(width: bw, height: btnH), color: 0xa8741a) { [weak self] in
-                self?.start(ranked: true)
-            }
+        // everyone plays the ranked run blind; practice opens once it's used
+        _ = button(canRank ? "RANKED RUN" : "PRACTICE", at: CGPoint(x: bx, y: by), size: CGSize(width: bw, height: btnH),
+                   color: canRank ? 0xa8741a : 0x3d5fb8) { [weak self] in
+            self?.start()
         }
     }
 
-    private func start(ranked: Bool) {
+    private func start() {
         // the day may have rolled over while this screen was open
         guard Daily.today == day else { rebuild(); return }
-        goTo(GameScene(size: size, state: Daily.newRun(day: day, ranked: ranked)))
+        goTo(GameScene(size: size, state: Daily.newRun(day: day)))
     }
 }

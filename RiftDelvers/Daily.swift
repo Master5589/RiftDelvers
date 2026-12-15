@@ -23,13 +23,13 @@ enum Daily {
         return "\(months[max(0, min(11, day / 100 % 100 - 1))]) \(day % 100)"
     }
 
-    /// A ranked run uses up the day's one attempt as it starts; practice runs on the same dungeon
-    /// never count (and can be played before the ranked one).
-    static func newRun(day: Int = today, ranked: Bool) -> RunState {
+    /// The day's first daily run is the ranked one: everyone meets the dungeon blind, and the attempt is
+    /// used up as it starts. Later runs that day are practice: they never count and pay no gems.
+    static func newRun(day: Int = today) -> RunState {
         let s = seededRun(seed: UInt64(day), hero: hero(day))
         s.daily = day
         if s.dailyRule == .glassCannon { s.maxHP = max(2, s.maxHP / 2); s.hp = s.maxHP }
-        s.ranked = ranked && Save.rankedDay != day
+        s.ranked = Save.rankedDay != day
         if s.ranked { Save.rankedDay = day }
         return s
     }
@@ -107,18 +107,26 @@ enum Daily {
 
 /// The daily's twist, so each day feels like its own event and not just a fixed dungeon.
 enum DailyRule: Int, CaseIterable {
-    case none, armory, goldRush, eliteHunt, glassCannon, treasure
+    case none, armory, goldRush, eliteHunt, glassCannon, treasure, quickstep, bargain, riftSurge
 
-    /// Each day gets one rule (never `none`); normal and seed runs have none.
+    /// The rules come round in shuffled cycles of nine days, one of them a plain day with no rule, so
+    /// no rule repeats within a cycle. Normal and seed runs have none.
     static func forDay(_ day: Int) -> DailyRule {
-        var g = SeededRNG(seed: UInt64(day) ^ 0xD411_7E5E)
-        return allCases.dropFirst().randomElement(using: &g)!
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let date = cal.date(from: DateComponents(year: day / 10000, month: day / 100 % 100, day: day % 100)) ?? Date(timeIntervalSince1970: 0)
+        let n = Int(date.timeIntervalSince1970 / 86400)
+        var g = SeededRNG(seed: UInt64(n / allCases.count) ^ 0xD411_7E5E)
+        return allCases.shuffled(using: &g)[n % allCases.count]
     }
 
-    var title: String { ["", "Armory", "Gold Rush", "Elite Hunt", "Glass Cannon", "Treasure Trove"][rawValue] }
+    var title: String {
+        ["Plain Day", "Armory", "Gold Rush", "Elite Hunt", "Glass Cannon", "Treasure Trove", "Quickstep", "Bargain Day", "Rift Surge"][rawValue]
+    }
     var desc: String {
-        ["", "Reward chests hold weapons", "Double gold, but armor never recharges", "Elites are 3x as common",
-         "+40% damage, half max HP", "Twice as many reward chests"][rawValue]
+        ["No twist today", "Reward chests hold weapons", "Double gold, but armor never recharges", "Elites are 3x as common",
+         "+40% damage, half max HP", "Twice as many reward chests", "Everyone moves 25% faster", "Shop prices are halved",
+         "The rift shifts twice on every floor"][rawValue]
     }
 
     var chestBoost: Double { self == .treasure ? 2 : 1 }
@@ -126,9 +134,13 @@ enum DailyRule: Int, CaseIterable {
     var armorRegen: Bool { self != .goldRush }
     var eliteBoost: Double { self == .eliteHunt ? 3 : 1 }
     var damageBoost: Double { self == .glassCannon ? 1.4 : 1 }
+    var speedBoost: CGFloat { self == .quickstep ? 1.25 : 1 }
+    var priceCut: Double { self == .bargain ? 0.5 : 1 }
+    var shiftsPerFloor: Int { self == .riftSurge ? 2 : 1 }
 }
 
 extension RunState {
+    /// The daily's rule; on other runs (and the daily's plain day) `.none`.
     var dailyRule: DailyRule { daily.map(DailyRule.forDay) ?? .none }
 }
 

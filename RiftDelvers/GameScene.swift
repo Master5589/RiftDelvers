@@ -29,8 +29,10 @@ final class GameScene: SKScene {
     /// Smoothed (unsnapped) camera focus; the camera itself sits on the art-pixel grid.
     var camFocus: CGPoint = .zero
     var floorTime: TimeInterval = 0
-    /// Each floor's rift shifts once (see RiftShift.swift).
-    var riftShifted = false
+    /// Rift shifts so far on this floor, and seconds spent fighting a timed breach (see RiftShift.swift).
+    var riftShifts = 0
+    var breachClock: TimeInterval = 0
+    var riftMeter: RiftMeter?
     var noEnergyCooldown: TimeInterval = 0
     /// First-launch coaching (see Tutorial.swift); nil when not teaching.
     var tutorialStep: Int?
@@ -270,7 +272,7 @@ final class GameScene: SKScene {
         }
 
         // Movement
-        var speed = state.hero.speed
+        var speed = state.hero.speed * state.dailyRule.speedBoost
         if state.has(.swiftness) { speed *= 1.15 }
         if p.frenzy > 0 { speed *= 1.3 }
         if p.adrenaline > 0 { speed *= 1.4 }

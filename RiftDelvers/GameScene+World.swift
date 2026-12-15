@@ -45,7 +45,7 @@ extension GameScene {
 
     private func placeMentor(_ r: Room) {
         npc("mentor", palette: ["k": 0x10200e, "B": 0x4a6a3a, "b": 0x2e4426, "a": 0xf2c94c, "e": 0xffffff],
-            line: "Mentor: \"Gold for growth, delver.\"", at: r.worldPoint(0.5, 0.86))
+            line: Voices.mentor(state), at: r.worldPoint(0.5, 0.86))
         for (i, g) in MentorGood.allCases.enumerated() {
             addInteractable(.mentor(g), at: r.worldPoint(0.2 + 0.2 * CGFloat(i), 0.66))
         }
@@ -53,7 +53,7 @@ extension GameScene {
 
     private func placeShop(_ r: Room) {
         npc("merchant", palette: ["k": 0x1a1420, "B": 0x8a5a2a, "b": 0x5a3a1a, "a": 0xf5c542, "e": 0xffe066],
-            line: "Merchant: \"Fine wares, fair prices!\"", at: r.worldPoint(0.5, 0.84))
+            line: Voices.merchant(state), at: r.worldPoint(0.5, 0.84))
         var g = state.rng(2, r.id)
         let sealed = state.sealedWeapons
         let w1 = Weapons.random(depth: state.depth + 3, minRarity: 1, excluding: sealed, using: &g)
@@ -63,9 +63,9 @@ extension GameScene {
         for (i, g) in goods.enumerated() {
             let price: Int
             switch g {
-            case .weapon(let w): price = w.price
-            case .potion: price = 15
-            case .energyPotion: price = 10
+            case .weapon(let w): price = Int((Double(w.price) * state.dailyRule.priceCut).rounded())
+            case .potion: price = Int((15 * state.dailyRule.priceCut).rounded())
+            case .energyPotion: price = Int((10 * state.dailyRule.priceCut).rounded())
             }
             addInteractable(.shop(g, price), at: r.worldPoint(0.2 + 0.2 * CGFloat(i), 0.5))
         }
@@ -126,7 +126,7 @@ extension GameScene {
             spawnBoss(r)
         } else {
             var g = state.rng(4, r.id)
-            r.wavesLeft = r.breach ? 2 : 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1, using: &g)
+            r.wavesLeft = r.breach?.waves ?? 2 + (state.depth >= 5 ? 1 : 0) + Int.random(in: 0...1, using: &g)
             spawnWave(r)
         }
     }
@@ -144,10 +144,10 @@ extension GameScene {
         // on the daily run every player meets the same foes in each wave (where they appear still varies)
         var g = state.rng(5, r.id, r.wavesLeft)
         let count = min(10, 3 + d / 3 + Int.random(in: 0...2, using: &g))
-        // a breach fills with foes from the rift itself, and more of them are elites
-        let pool = Enemies.pool(biome: r.breach ? Biome.rift : state.biome)
+        // most breaches fill with foes from the rift itself (see BreachKind)
+        let pool = Enemies.pool(biome: r.breach?.riftFoes == true ? Biome.rift : state.biome)
         let eliteChance = (0.05 + 0.012 * Double(d) + (state.mode == .genesis ? 0.05 : 0)) * state.eliteBoost * state.dailyRule.eliteBoost
-            * (r.breach ? 2 : 1)
+            * (r.breach?.eliteBoost ?? 1)
         for _ in 0..<count {
             let pos = level.randomFloor(in: r, awayFrom: player.pos, minDist: 130, using: &g)
             let def = pool.randomElement(using: &g)!
@@ -273,6 +273,17 @@ extension GameScene {
         }
         enemyDied(e)
         if state.has(.volatile) { explode(at: e.pos, radius: 54, damage: scaledDamage(4), friendly: true, color: 0xff6a2a) }
+        if e.burn > 0 {
+            if state.has(.cauterize) && chance(0.15) && state.hp < state.maxHP {
+                state.hp += 1
+                hud.toast("+1 HP", color: UIColor(hex: 0xff6a4a), small: true)
+            }
+            if state.has(.emberEngine) { player.skillCD = max(0, player.skillCD - 1) }
+        }
+        if state.has(.dynamo) {
+            state.energy = min(state.maxEnergy, state.energy + 3)
+            player.skillCD = max(0, player.skillCD - player.skillCDMax * 0.08)
+        }
         if state.has(.wildfire) {
             for o in enemies where o.active && o.pos.dist(e.pos) < 90 { o.burn = 3 }
             burst(at: e.pos, color: UIColor(hex: 0xffc04a), count: 12, speed: 150)
@@ -768,7 +779,7 @@ extension GameScene {
         var g = state.rng(1, state.buffs.count)
         let choices = Buffs.choices(3, excluding: state.buffs, favored: Buffs.favored(by: state.hero), using: &g)
         guard !choices.isEmpty else { return }
-        showModal(BuffChoiceOverlay(size: size, choices: choices) { [weak self] b in
+        showModal(BuffChoiceOverlay(size: size, choices: choices, owned: state.buffs) { [weak self] b in
             guard let self else { return }
             self.state.addBuff(b.id)
             self.dismissModal()
@@ -793,7 +804,7 @@ extension GameScene {
         let ranked = state.daily != nil && state.ranked
         showModal(ConfirmOverlay(size: size, title: "QUIT THIS RUN?",
                                  message: (ranked ? "Today's ranked attempt ends here, scoring \(state.score(victory: false))." : "Your run ends here.")
-                                    + (state.paysGems ? " You keep the \(gems) gems earned so far." : " Seed runs don't earn gems."),
+                                    + (state.paysGems ? " You keep the \(gems) gems earned so far." : " Practice and seed runs don't earn gems."),
                                  cancel: "KEEP PLAYING", confirm: "QUIT RUN", onCancel: { [weak self] in
             self?.dismissModal()
             self?.presentPause(sound: false)
@@ -836,5 +847,10 @@ extension GameScene {
     /// Called once at the end of didMove, after the floor is built: biome / room systems hook in here.
     func setupWorldExtras() {}
     /// Called every frame (not while a modal is open), after updatePickups.
-    func updateWorldExtras(_ dt: TimeInterval) {}
+    func updateWorldExtras(_ dt: TimeInterval) {
+        if state.has(.coldBlood) && state.hp * 2 <= state.maxHP {
+            for e in enemies where e.active && e.pos.dist(player.pos) < 130 { e.freeze = max(e.freeze, 0.3) }
+        }
+        updateRiftMeter(dt)
+    }
 }

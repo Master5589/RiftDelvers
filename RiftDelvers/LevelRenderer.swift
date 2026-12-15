@@ -27,7 +27,14 @@ enum LevelRenderer {
     }
 
     static func palette(_ biome: Int) -> Palette {
-        switch Biome.base(biome) {   // TEMP: biomes 4-6 borrow base art until they have their own
+        switch Biome.art(biome) {   // TEMP: the ruins and spire borrow base art until they have their own
+        case Biome.grotto:   // Sunken Grotto: wet teal stone, glowing algae, tide pools
+            return Palette(floorA: 0x2f5a5c, floorB: 0x33605f, floorHi: 0x4f8a86, grout: 0x1d3a3c, speck: 0x7ff0e0,
+                           face: 0x3a6466, faceHi: 0x5a8a86, mortar: 0x1f3a3c, faceBase: 0x142a2c,
+                           top: 0x24403f, topHi: 0x376060, rim: 0x8ad8cc,
+                           carpet: 0x2a4a7a, carpetHi: 0x355a90, trim: 0xe8d27a,
+                           accent: 0x4ad8c8, accentHi: 0xb0fff4, torch: 0x5affd8,
+                           floorC: 0x2c5557, faceLo: 0x2e5254, carpetLo: 0x1c3358)
         case 1:   // Frost Hollow: pale icy blue slabs, blue-grey ice brick
             return Palette(floorA: 0x84a6c8, floorB: 0x8aadcf, floorHi: 0xc4def4, grout: 0x5f7fa3, speck: 0xf4fbff,
                            face: 0x55799e, faceHi: 0x7fa3c7, mortar: 0x344f70, faceBase: 0x2a3f5c,
@@ -125,7 +132,15 @@ enum LevelRenderer {
     }
 
     private static func drawFloorDetail(_ p: Pen, _ v: Int, _ pal: Palette, _ biome: Int) {
-        switch Biome.base(biome) {   // TEMP: biomes 4-6 borrow base art until they have their own
+        switch Biome.art(biome) {   // TEMP: the ruins and spire borrow base art until they have their own
+        case Biome.grotto:
+            if v == 5 {   // shallow tide pool
+                p.px(0x16384a, 3, 6, 10, 5); p.px(0x16384a, 4, 5, 8, 1); p.px(0x16384a, 4, 11, 8, 1)
+                p.px(0x2a6a8a, 4, 6, 8, 4); p.px(0x5ab0c8, 5, 6, 4, 1); p.px(0xc0f4ff, 6, 7, 2, 1, 0.8)
+            } else {      // barnacle cluster in the corner
+                p.px(pal.grout, 10, 11, 5, 4, 0.6)
+                p.px(0xd8d0c0, 11, 12, 2, 2); p.px(0xd8d0c0, 13, 11, 2, 2); p.px(0x8a8478, 11, 13, 1, 1); p.px(0x8a8478, 14, 12, 1, 1)
+            }
         case 1:
             if v == 5 {   // frost glint
                 p.px(pal.speck, 10, 3, 1, 3, 0.9); p.px(pal.speck, 9, 4, 3, 1, 0.9)
@@ -181,7 +196,18 @@ enum LevelRenderer {
                 p.px(boneLo, 5, 9, 6, 1)
             },
         ]
-        switch Biome.base(biome) {   // TEMP: biomes 4-6 borrow base art until they have their own
+        switch Biome.art(biome) {   // TEMP: the ruins and spire borrow base art until they have their own
+        case Biome.grotto:
+            list.append { p in   // spiral shell
+                p.px(0x000000, 4, 12, 8, 1, 0.25)
+                p.px(0xf0c8a0, 5, 7, 6, 5); p.px(0xffe8d0, 6, 7, 3, 1); p.px(0xc08868, 7, 9, 3, 1); p.px(0xc08868, 9, 8, 1, 3)
+                p.px(0xffe8d0, 4, 10, 1, 2)
+            }
+            list.append { p in   // glowing kelp
+                p.px(0x000000, 5, 13, 7, 1, 0.25)
+                p.px(0x1f6a5a, 6, 5, 1, 8); p.px(0x2a8a6a, 7, 4, 1, 9); p.px(pal.accent, 9, 6, 1, 7); p.px(0x1f6a5a, 10, 8, 1, 5)
+                p.px(pal.accentHi, 7, 4, 1, 1); p.px(pal.accentHi, 9, 6, 1, 1)
+            }
         case 1:
             list.append { p in   // snow drift
                 p.px(pal.grout, 3, 12, 10, 1, 0.5)
@@ -257,7 +283,11 @@ enum LevelRenderer {
         let a = f0 <= 8 && f1 >= 23
         guard a else { return }
         let base = y0 - f0
-        switch Biome.base(biome) {   // TEMP: biomes 4-6 borrow base art until they have their own
+        switch Biome.art(biome) {   // TEMP: the ruins and spire borrow base art until they have their own
+        case Biome.grotto:   // water seeping down the brick, glowing algae at its foot
+            p.px(0x5ab0c8, 4, base + 8, 1, 9, 0.7); p.px(0xc0f4ff, 4, base + 9, 1, 2, 0.8)
+            p.px(0x5ab0c8, 11, base + 10, 1, 6, 0.6)
+            p.px(pal.accent, 2, base + 18, 5, 1); p.px(pal.accentHi, 3, base + 17, 2, 1); p.px(pal.accent, 10, base + 18, 4, 1)
         case 1:   // icicles hanging from a mortar line
             p.px(pal.accent, 3, base + 8, 3, 2); p.px(pal.accent, 4, base + 10, 1, 3); p.px(pal.accentHi, 3, base + 8, 1, 2)
             p.px(pal.accent, 10, base + 8, 2, 2); p.px(pal.accentHi, 11, base + 10, 1, 2)

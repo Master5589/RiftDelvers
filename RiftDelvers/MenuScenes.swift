@@ -418,6 +418,7 @@ final class HeroSelectScene: MenuBase {
             state.heat = Heat.selected
             goTo(GameScene(size: size, state: state))
         } else if Save.gems >= hero.cost {
+            Save.recordPurchase("hero." + hero.id, price: hero.cost)
             var u = Save.unlocked
             u.insert(hero.id)
             Save.unlocked = u
