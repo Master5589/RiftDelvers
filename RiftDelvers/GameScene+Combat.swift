@@ -392,8 +392,20 @@ extension GameScene {
 
     // MARK: - Projectiles
 
+    /// Enemy shots come in three hot colours only, so "round and hot means dodge" holds in every realm
+    /// and for colour-blind players (brightness and the outline carry it, not hue alone).
+    static func hotColor(_ c: UInt32) -> UInt32 {
+        let r = Double((c >> 16) & 0xff), g = Double((c >> 8) & 0xff), b = Double(c & 0xff)
+        if r >= g && r >= b {
+            if b > g + 60 { return 0xff5ad8 }    // pinks and magentas
+            return g > b + 40 ? 0xff8a2a : 0xff3a5a   // oranges and yellows / reds
+        }
+        return 0xff5ad8                           // greens, blues, purples
+    }
+
     @discardableResult
     func makeBullet(at p: CGPoint, angle: CGFloat, speed: CGFloat, damage: Int, friendly: Bool, color: UInt32, size: Int) -> Projectile {
+        let color = friendly ? color : GameScene.hotColor(color)
         let tex = PixelArt.bullet(radius: size, color: color, outline: friendly ? nil : 0x1a0808)
         let b = Projectile(tex: tex, pos: p, vel: .polar(angle, friendly ? speed : speed * state.foeShotSpeed), damage: damage, friendly: friendly,
                            radius: CGFloat(size) * K.px * 0.85 + (friendly ? 0 : 1))
@@ -404,7 +416,7 @@ extension GameScene {
         glow.color = UIColor(hex: color)
         glow.colorBlendFactor = 1
         glow.blendMode = .add
-        glow.alpha = friendly ? 0.4 : 0.5
+        glow.alpha = friendly ? 0.25 : 0.5
         glow.zPosition = -2
         b.node.addChild(glow)
         world.addChild(b.node)
@@ -600,6 +612,7 @@ extension GameScene {
     func damageEnemy(_ e: Enemy, _ dmg: Int, crit: Bool, effect: StatusEffect = .none, dir: CGPoint = .zero, knock: CGFloat = 0) {
         guard e.active else { return }
         let dmg = blessedDamage(e, dmg)
+        if crit { freeze(0.02) }
         if e.freeze > 0 && state.has(.blizzard) && chance(0.2) { flingShard(from: e, damage: max(1, dmg / 2)) }
         e.hp -= dmg
         e.flash = 0.07
@@ -650,7 +663,7 @@ extension GameScene {
         p.flash = 0.1
         currentRoom?.tookDamage = true
         encounter?.tookDamage = true
-        shake(9)
+        freeze(0.06, shake: 8)
         Haptics.hit()
         Audio.shared.play(.hurt)
         hud.flashDamage(armorOnly: dmg == 0)

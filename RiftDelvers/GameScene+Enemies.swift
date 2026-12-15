@@ -381,7 +381,7 @@ extension GameScene {
             e.phase2 = true
             e.aiState = bd.phase2Moves.isEmpty ? 0 : 1
             hud.toast("\(bd.name) is enraged!", color: UIColor(hex: 0xff5a5a))
-            shake(14)
+            freeze(0.12, shake: 14)
             Audio.shared.play(.roar)
             e.flash = 0.35
             pulse(at: e.pos, color: bd.bulletColor, scale: 6, duration: 0.6)

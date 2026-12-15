@@ -29,40 +29,40 @@ enum LevelRenderer {
     static func palette(_ biome: Int) -> Palette {
         switch Biome.art(biome) {   // TEMP: the ruins and spire borrow base art until they have their own
         case Biome.grotto:   // Sunken Grotto: wet teal stone, glowing algae, tide pools
-            return Palette(floorA: 0x2f5a5c, floorB: 0x33605f, floorHi: 0x4f8a86, grout: 0x1d3a3c, speck: 0x7ff0e0,
+            return Palette(floorA: 0x1f3a3c, floorB: 0x223f41, floorHi: 0x34595a, grout: 0x132627, speck: 0x7ff0e0,
                            face: 0x3a6466, faceHi: 0x5a8a86, mortar: 0x1f3a3c, faceBase: 0x142a2c,
                            top: 0x24403f, topHi: 0x376060, rim: 0x8ad8cc,
                            carpet: 0x2a4a7a, carpetHi: 0x355a90, trim: 0xe8d27a,
                            accent: 0x4ad8c8, accentHi: 0xb0fff4, torch: 0x5affd8,
-                           floorC: 0x2c5557, faceLo: 0x2e5254, carpetLo: 0x1c3358)
+                           floorC: 0x1d3638, faceLo: 0x2e5254, carpetLo: 0x1c3358)
         case 1:   // Frost Hollow: pale icy blue slabs, blue-grey ice brick
-            return Palette(floorA: 0x84a6c8, floorB: 0x8aadcf, floorHi: 0xc4def4, grout: 0x5f7fa3, speck: 0xf4fbff,
+            return Palette(floorA: 0x34465c, floorB: 0x374a61, floorHi: 0x4b6280, grout: 0x26344a, speck: 0xf4fbff,
                            face: 0x55799e, faceHi: 0x7fa3c7, mortar: 0x344f70, faceBase: 0x2a3f5c,
                            top: 0x3b5576, topHi: 0x55739a, rim: 0xb4dcf8,
                            carpet: 0x2f4f8f, carpetHi: 0x3f63a6, trim: 0xd8ecff,
                            accent: 0xe8fbff, accentHi: 0x8fe8ff, torch: 0x5ab0ff,
-                           floorC: 0x7d9fc1, faceLo: 0x46678b, carpetLo: 0x1f3566)
+                           floorC: 0x314257, faceLo: 0x46678b, carpetLo: 0x1f3566)
         case 2:   // Ember Forge: dark basalt with lava seams
-            return Palette(floorA: 0x3b3233, floorB: 0x403637, floorHi: 0x564949, grout: 0x221a1b, speck: 0xff7a2a,
+            return Palette(floorA: 0x2a2324, floorB: 0x2e2627, floorHi: 0x3d3233, grout: 0x181213, speck: 0xff7a2a,
                            face: 0x5a3c34, faceHi: 0x7a5244, mortar: 0x2e1c18, faceBase: 0x1f1210,
                            top: 0x33252a, topHi: 0x4a3538, rim: 0xc07050,
                            carpet: 0x6e1c22, carpetHi: 0x86262b, trim: 0xe8b84a,
                            accent: 0xff6a2a, accentHi: 0xffd23a, torch: 0xff7a2a,
-                           floorC: 0x362e2f, faceLo: 0x4a302a, carpetLo: 0x4a1016)
+                           floorC: 0x272021, faceLo: 0x4a302a, carpetLo: 0x4a1016)
         case 3:   // Rift Core: deep violet tiles, glowing runes
-            return Palette(floorA: 0x3a3258, floorB: 0x3f365f, floorHi: 0x564c80, grout: 0x241d3d, speck: 0xb48aff,
+            return Palette(floorA: 0x2a2444, floorB: 0x2e2749, floorHi: 0x3e3563, grout: 0x1a1530, speck: 0xb48aff,
                            face: 0x4c3d76, faceHi: 0x6a5a9e, mortar: 0x2a2048, faceBase: 0x1c1434,
                            top: 0x2d2450, topHi: 0x433670, rim: 0xa58ee8,
                            carpet: 0x55276f, carpetHi: 0x6a338a, trim: 0xf0a0ff,
                            accent: 0xd08aff, accentHi: 0xffffff, torch: 0xb07dff,
-                           floorC: 0x352e52, faceLo: 0x3e3163, carpetLo: 0x3a1650)
+                           floorC: 0x27213f, faceLo: 0x3e3163, carpetLo: 0x3a1650)
         default:  // Mossy Crypt: green-grey stone, mossy bricks
-            return Palette(floorA: 0x4a5947, floorB: 0x4f5f4c, floorHi: 0x66785f, grout: 0x323d31, speck: 0x7aa85a,
+            return Palette(floorA: 0x3a4438, floorB: 0x3e483c, floorHi: 0x4d5a47, grout: 0x293128, speck: 0x7aa85a,
                            face: 0x6a6555, faceHi: 0x8a836b, mortar: 0x3c382e, faceBase: 0x29261f,
                            top: 0x3c4035, topHi: 0x555a49, rim: 0xa49c7e,
                            carpet: 0x7c2828, carpetHi: 0x933331, trim: 0xe8bf4a,
                            accent: 0x5f9a42, accentHi: 0x92cf62, torch: 0xffa040,
-                           floorC: 0x465443, faceLo: 0x5a5547, carpetLo: 0x561a1c)
+                           floorC: 0x374035, faceLo: 0x5a5547, carpetLo: 0x561a1c)
         }
     }
 
@@ -111,11 +111,12 @@ enum LevelRenderer {
         let base = v < 3 ? tones[v] : tones[v % 2]
         p.px(base, 0, 0, 16, 16)
         // bevel: lit top / left edges, grout on bottom / right
-        p.px(pal.floorHi, 0, 0, 15, 1, 0.55)
-        p.px(pal.floorHi, 0, 1, 1, 14, 0.3)
-        p.px(pal.grout, 1, 14, 14, 1, 0.25)
-        p.px(pal.grout, 0, 15, 16, 1)
-        p.px(pal.grout, 15, 0, 1, 16)
+        // kept soft: floors are mid-dark and quiet so the characters on them read first
+        p.px(pal.floorHi, 0, 0, 15, 1, 0.3)
+        p.px(pal.floorHi, 0, 1, 1, 14, 0.2)
+        p.px(pal.grout, 1, 14, 14, 1, 0.2)
+        p.px(pal.grout, 0, 15, 16, 1, 0.6)
+        p.px(pal.grout, 15, 0, 1, 16, 0.6)
         switch v {
         case 3:   // hairline crack running in from the edge
             p.px(pal.grout, 0, 9, 3, 1); p.px(pal.grout, 3, 8, 2, 1); p.px(pal.grout, 5, 7, 1, 1); p.px(pal.grout, 6, 6, 2, 1)

@@ -28,6 +28,11 @@ final class GameScene: SKScene {
     var shakeAmount: CGFloat = 0
     /// Smoothed (unsnapped) camera focus; the camera itself sits on the art-pixel grid.
     var camFocus: CGPoint = .zero
+    /// Freeze frames: the world holds still this long on big hits (see `freeze`).
+    var hitStop: TimeInterval = 0
+    /// Soft lighting: darkens the floor and walls away from the hero (z 1: above the level art at 0, below
+    /// torches, warnings, pickups and characters, which all stay at full brightness).
+    let shade = SKSpriteNode(texture: PixelArt.lightPool)
     var floorTime: TimeInterval = 0
     /// Rift shifts so far on this floor, and seconds spent fighting a timed breach (see RiftShift.swift).
     var riftShifts = 0
@@ -79,6 +84,9 @@ final class GameScene: SKScene {
         level = DungeonGenerator.generate(stage: state.stage, floor: state.floor, biome: state.biome, seed: layoutRNG.next())
         addChild(world)
         world.addChild(LevelRenderer.build(level))
+        shade.blendMode = .multiply
+        shade.zPosition = 1
+        world.addChild(shade)
         buildCrates()
         for spot in LevelRenderer.torchSpots(level) { addTorch(at: spot) }
 
@@ -144,6 +152,7 @@ final class GameScene: SKScene {
             hud.refresh(self)
             return
         }
+        if hitStop > 0 { hitStop -= dt; hud.refresh(self); return }
         if tutorialStep != nil { updateTutorial(dt) } else if tip != nil { updateTip(dt) }
 
         if !gameOver && pad.active { applyPad(pad) }
@@ -199,6 +208,9 @@ final class GameScene: SKScene {
             shakeAmount = 0
         }
         cam.position = snappedCamera(p)
+        let reach = max(size.width, size.height) * 1.5
+        shade.size = CGSize(width: reach, height: reach * 0.8)
+        shade.position = player.pos
     }
 
     /// Camera positions on the art-pixel grid so tiles never land between device pixels (no shimmer).
@@ -208,6 +220,13 @@ final class GameScene: SKScene {
     }
 
     func shake(_ amount: CGFloat) { shakeAmount = max(shakeAmount, amount) }
+
+    /// A freeze frame plus shake, scaled to how big the moment is, so shake keeps meaning something:
+    /// crit 0.02s / no shake, elite kill 0.05s / 6, player hit 0.06s / 8, boss enrage or kill 0.12s / 14.
+    func freeze(_ seconds: TimeInterval, shake amount: CGFloat = 0) {
+        hitStop = max(hitStop, seconds)
+        if amount > 0 { shake(amount) }
+    }
 
     private func addTorch(at p: CGPoint) {
         let b = level.biome
@@ -228,11 +247,11 @@ final class GameScene: SKScene {
         glow.color = UIColor(hex: LevelRenderer.palette(b).torch)
         glow.colorBlendFactor = 1
         glow.blendMode = .add
-        glow.alpha = 0.2
+        glow.alpha = 0.16   // above the floor shade now, so a little goes a long way
         glow.position = CGPoint(x: 0, y: -22)
         glow.zPosition = -1
-        glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.15, duration: Double.random(in: 0.3...0.45)),
-                                           .fadeAlpha(to: 0.21, duration: 0.3)])))
+        glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.12, duration: Double.random(in: 0.3...0.45)),
+                                           .fadeAlpha(to: 0.17, duration: 0.3)])))
         n.addChild(glow)
         let halo = SKSpriteNode(texture: PixelArt.softGlow, size: CGSize(width: 34, height: 34))
         halo.color = glow.color

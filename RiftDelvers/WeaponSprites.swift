@@ -69,8 +69,15 @@ enum WeaponFX {
     static func shot(_ shape: ShotShape, color: UInt32, size: Int) -> SKTexture? {
         let p = shotPal(color)
         switch shape {
-        case .round, .glob: return nil
-        case .pellet: return PixelArt.bullet(radius: 2, color: color)
+        case .glob: return nil
+        // Player shots are pale streaks along their path; enemy shots are round, outlined and hot-coloured
+        // (see makeBullet), so shape alone says which is which.
+        case .round:
+            let pale = shotPal(lighten(color, 0.3))
+            return size >= 3
+                ? PixelArt.texture("fx_streak3_\(color)", [".cclll.", "ccllwww", ".cclll."], pale)
+                : PixelArt.texture("fx_streak2_\(color)", ["ccllww", "ccllww"], pale)
+        case .pellet: return PixelArt.texture("fx_pellet_\(color)", ["cllw", "cllw"], shotPal(lighten(color, 0.3)))
         case .tracer:
             return size >= 3
                 ? PixelArt.texture("fx_tracer3_\(color)", [".ccll..", "cclwwwl", ".ccll.."], p)

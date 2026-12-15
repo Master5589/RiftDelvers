@@ -259,6 +259,7 @@ extension GameScene {
         state.kills += 1
         trialProgress(.slayer, 1)
         if e.elite {
+            freeze(0.05, shake: 6)
             state.elites += 1
             trialProgress(.elites, 1)
         }
@@ -295,6 +296,7 @@ extension GameScene {
     }
 
     private func bossDefeated(_ e: Enemy) {
+        freeze(0.12, shake: 14)
         state.bossesKilled += 1
         state.kills += 1
         bossEnemy = nil
@@ -845,7 +847,42 @@ extension GameScene {
 
 extension GameScene {
     /// Called once at the end of didMove, after the floor is built: biome / room systems hook in here.
-    func setupWorldExtras() {}
+    func setupWorldExtras() {
+        startAmbience()
+    }
+
+    /// A few drifting particles per realm (about 15 to 20 on screen): spores in the Crypt, snow in Frost
+    /// Hollow, embers in the Forge, bubbles in the Grotto, motes in the Rift. At z 60: over the floor,
+    /// under the characters.
+    private func startAmbience() {
+        let biome = Biome.art(state.biome)
+        let (color, alpha, drift): (UInt32, CGFloat, CGPoint) = {
+            switch biome {
+            case Biome.frost: return (0xffffff, 0.7, CGPoint(x: -18, y: -34))
+            case Biome.forge: return (0xff8a2a, 0.8, CGPoint(x: 6, y: 40))
+            case Biome.grotto: return (0xb0f4ff, 0.45, CGPoint(x: 0, y: 30))
+            case Biome.rift: return (0xd08aff, 0.6, CGPoint(x: 10, y: 14))
+            default: return (0xc8e88a, 0.5, CGPoint(x: 8, y: 16))
+            }
+        }()
+        let spawn = SKAction.run { [weak self] in
+            guard let self else { return }
+            let px: CGFloat = biome == Biome.grotto ? 3 : 2
+            let m = SKSpriteNode(color: UIColor(hex: color), size: CGSize(width: px, height: px))
+            m.position = self.cam.position + CGPoint(x: rnd(-self.size.width * 0.55, self.size.width * 0.55),
+                                                     y: rnd(-self.size.height * 0.55, self.size.height * 0.55))
+            m.zPosition = 60
+            m.alpha = 0
+            let life = Double(rnd(5, 7))
+            let sway = SKAction.sequence([.moveBy(x: 6, y: 0, duration: 0.9), .moveBy(x: -6, y: 0, duration: 0.9)])
+            m.run(.group([.moveBy(x: drift.x * CGFloat(life), y: drift.y * CGFloat(life), duration: life),
+                          .repeatForever(sway),
+                          .sequence([.fadeAlpha(to: alpha, duration: 1), .wait(forDuration: life - 2), .fadeOut(withDuration: 1),
+                                     .removeFromParent()])]))
+            self.world.addChild(m)
+        }
+        world.run(.repeatForever(.sequence([spawn, .wait(forDuration: 0.33)])), withKey: "ambience")
+    }
     /// Called every frame (not while a modal is open), after updatePickups.
     func updateWorldExtras(_ dt: TimeInterval) {
         if state.has(.coldBlood) && state.hp * 2 <= state.maxHP {

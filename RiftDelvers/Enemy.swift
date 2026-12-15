@@ -154,6 +154,8 @@ final class Enemy {
         let bob: CGFloat = floats ? CGFloat(sin(animClock * 5.5)) * 3 : 0
         sprite.position = CGPoint(x: jitter, y: baseY + bob + lift)
         sprite.yScale = (squashes ? 1 - (isBoss ? 0.03 : 0.05) * CGFloat(0.5 + 0.5 * sin(animClock * (isBoss ? 4 : 10))) : 1) * squish
+            * (flash > 0 ? 0.85 : 1)                       // squash for the hit-flash frames
+            * (telegraph > 0 && !isBoss ? 1.12 : 1)        // rear up while winding up an attack
         shadow.setScale(lift > 0 ? max(0.45, 1 - lift / 160) : 1)
         if burn > 0 { sprite.color = UIColor(hex: 0xff9a5a); sprite.colorBlendFactor = 0.45 }
         else if freeze > 0 { sprite.color = UIColor(hex: 0x8fe8ff); sprite.colorBlendFactor = 0.55 }

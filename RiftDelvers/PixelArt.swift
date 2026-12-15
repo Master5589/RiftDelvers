@@ -7,17 +7,25 @@ enum PixelArt {
 
     static func pal(_ map: [Character: UInt32]) -> [Character: UIColor] { map.mapValues { UIColor(hex: $0) } }
 
-    static func image(_ rows: [String], _ palette: [Character: UIColor], white: Bool = false) -> UIImage {
+    /// `rim`: lighter colours for pixels on the sprite's top-left edge (see `texture(rim:)`).
+    static func image(_ rows: [String], _ palette: [Character: UIColor], white: Bool = false,
+                      rim: [Character: UIColor]? = nil) -> UIImage {
         let h = rows.count
         let w = rows.map { $0.count }.max() ?? 1
+        let grid = rows.map(Array.init)
+        func open(_ x: Int, _ y: Int) -> Bool {
+            guard y >= 0, x >= 0, y < grid.count, x < grid[y].count else { return true }
+            return grid[y][x] == "." || grid[y][x] == "k"
+        }
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1
         fmt.opaque = false
         return UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: fmt).image { ctx in
             let c = ctx.cgContext
-            for (y, row) in rows.enumerated() {
+            for (y, row) in grid.enumerated() {
                 for (x, ch) in row.enumerated() {
-                    guard ch != ".", let col = palette[ch] else { continue }
+                    guard ch != ".", var col = palette[ch] else { continue }
+                    if let rim, ch != "k", open(x, y - 1) || open(x - 1, y), let lit = rim[ch] { col = lit }
                     c.setFillColor(white ? UIColor.white.cgColor : col.cgColor)
                     c.fill(CGRect(x: x, y: y, width: 1, height: 1))
                 }
@@ -25,10 +33,14 @@ enum PixelArt {
         }
     }
 
-    static func texture(_ key: String, _ rows: [String], _ palette: [Character: UInt32], white: Bool = false) -> SKTexture {
-        let k = white ? key + "#w" : key
+    /// `rim`: characters (heroes, foes, bosses) get a one-pixel rim of light along their top-left edge,
+    /// the way the art is already lit, so they separate from the floor even where the colours are close.
+    static func texture(_ key: String, _ rows: [String], _ palette: [Character: UInt32], white: Bool = false,
+                        rim: Bool = false) -> SKTexture {
+        let k = (white ? key + "#w" : key) + (rim && !white ? "#r" : "")
         if let t = cache[k] { return t }
-        let t = SKTexture(image: image(rows, pal(palette), white: white))
+        let rimPal = rim && !white ? pal(palette.mapValues { lighten($0, 0.45) }) : nil
+        let t = SKTexture(image: image(rows, pal(palette), white: white, rim: rimPal))
         t.filteringMode = .nearest
         cache[k] = t
         return t
@@ -563,6 +575,28 @@ extension PixelArt {
         return t
     }
     nonisolated(unsafe) private static var glowCache: SKTexture?
+
+    /// The darkening layer over the floor (GameScene.shade): full light in the middle falling to 74% at
+    /// the edge. Drawn with `.multiply`, so it only ever darkens. Smooth (linear) on purpose: it's light.
+    static var lightPool: SKTexture {
+        if let t = lightPoolCache { return t }
+        let fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = 1
+        fmt.opaque = true
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128), format: fmt).image { ctx in
+            ctx.cgContext.setFillColor(UIColor(white: 0.74, alpha: 1).cgColor)
+            ctx.cgContext.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+            let colors = [UIColor(white: 1, alpha: 1).cgColor, UIColor(white: 1, alpha: 1).cgColor, UIColor(white: 0.74, alpha: 1).cgColor] as CFArray
+            let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.25, 1])!
+            ctx.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: 64, y: 64), startRadius: 0,
+                                             endCenter: CGPoint(x: 64, y: 64), endRadius: 64, options: [])
+        }
+        let t = SKTexture(image: img)
+        t.filteringMode = .linear
+        lightPoolCache = t
+        return t
+    }
+    nonisolated(unsafe) private static var lightPoolCache: SKTexture?
 
     static var vignette: SKTexture {
         let size = CGSize(width: 128, height: 128)

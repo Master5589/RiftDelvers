@@ -26,7 +26,7 @@ struct HeroDef {
 
     /// Texture for one animation pose (cached by PixelArt).
     func poseTexture(_ pose: HeroPose, white: Bool = false) -> SKTexture {
-        PixelArt.texture("hero_\(id)_\(pose.rawValue)", rig.rows(pose), palette, white: white)
+        PixelArt.texture("hero_\(id)_\(pose.rawValue)", rig.rows(pose), palette, white: white, rim: true)
     }
 
     var texture: SKTexture { poseTexture(.idle0) }

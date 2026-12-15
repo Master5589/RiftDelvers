@@ -60,15 +60,15 @@ struct EnemyDef {
 
     func with(_ f: (inout EnemyDef) -> Void) -> EnemyDef { var c = self; f(&c); return c }
 
-    var texture: SKTexture { PixelArt.texture("e_\(id)", art, palette) }
+    var texture: SKTexture { PixelArt.texture("e_\(id)", art, palette, rim: true) }
     var flashTexture: SKTexture { PixelArt.texture("e_\(id)", art, palette, white: true) }
     /// All animation frames (normal, flash).
     var frames: [(SKTexture, SKTexture)] {
         var f = [(texture, flashTexture)]
-        if let a2 = art2 { f.append((PixelArt.texture("e_\(id)_2", a2, palette), PixelArt.texture("e_\(id)_2", a2, palette, white: true))) }
+        if let a2 = art2 { f.append((PixelArt.texture("e_\(id)_2", a2, palette, rim: true), PixelArt.texture("e_\(id)_2", a2, palette, white: true))) }
         return f
     }
-    var disguiseTexture: SKTexture? { disguise.map { PixelArt.texture("e_\(id)_d", $0, palette) } }
+    var disguiseTexture: SKTexture? { disguise.map { PixelArt.texture("e_\(id)_d", $0, palette, rim: true) } }
     var shieldTexture: SKTexture? { shieldArt.map { PixelArt.texture("sh_\(id)", $0, shieldPal) } }
     var floats: Bool { hover || behavior == .flyer || behavior == .ghost }
 }
@@ -108,11 +108,11 @@ struct BossDef {
     var hover = false
     var animRate: TimeInterval = 0.4
 
-    var texture: SKTexture { PixelArt.texture("boss_\(id)", art[0], palette) }
+    var texture: SKTexture { PixelArt.texture("boss_\(id)", art[0], palette, rim: true) }
     var flashTexture: SKTexture { PixelArt.texture("boss_\(id)", art[0], palette, white: true) }
     var frames: [(SKTexture, SKTexture)] {
         art.enumerated().map { i, rows in
-            (PixelArt.texture("boss_\(id)_\(i)", rows, palette), PixelArt.texture("boss_\(id)_\(i)", rows, palette, white: true))
+            (PixelArt.texture("boss_\(id)_\(i)", rows, palette, rim: true), PixelArt.texture("boss_\(id)_\(i)", rows, palette, white: true))
         }
     }
 }
